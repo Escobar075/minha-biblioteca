@@ -1,0 +1,31 @@
+{
+  "name": "minha-biblioteca",
+  "version": "3.1.0",
+  "description": "Sistema modular de biblioteca pessoal (v3.1) com painel Admin exclusivo, hardening RLS/CSP, backup criptografado AES-256-GCM, IndexedDB, cadastro em lote por câmera, localização física na estante, Supabase Auth, merge granular offline-first, séries e estante compartilhável.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "npx serve .",
+    "dev": "npx serve -l 3000 .",
+    "test": "node --test tests/*.test.js",
+    "lint": "node scripts/lint.mjs",
+    "check": "npm run lint && npm test"
+  },
+  "keywords": [
+    "biblioteca",
+    "livros",
+    "pwa",
+    "clean-code",
+    "solid",
+    "supabase-auth",
+    "rls",
+    "offline-first",
+    "indexeddb",
+    "aes-256-gcm",
+    "csp"
+  ],
+  "license": "MIT"
+}

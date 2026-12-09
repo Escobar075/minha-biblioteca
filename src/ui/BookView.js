@@ -1,0 +1,504 @@
+import {
+  DEFAULT_CATEGORY_COLOR,
+  READING_STATUS,
+  READING_STATUS_LABELS,
+} from "../domain/constants.js";
+import { formatDatePtBr } from "../utils/validators.js";
+
+/**
+ * Componente de visualização do catálogo de livros (grade, lista, capas,
+ * tags clicáveis, lista de desejos, progresso, avaliação, alertas de empréstimo
+ * e carregamento progressivo em lotes para acervos grandes).
+ */
+export class BookView {
+  /**
+   * @param {HTMLElement} container
+   * @param {{
+   *   onInspect: (bookId: string) => void,
+   *   onEdit: (bookId: string) => void,
+   *   onDelete: (bookId: string) => void,
+   *   onSelectTag: (tag: string) => void,
+   *   onMoveToLibrary: (bookId: string) => void,
+   *   onLoadMore?: () => void,
+   *   onShowAll?: () => void,
+   *   onCreateFirst: () => void,
+   *   onLoadSamples: () => void
+   * }} handlers
+   */
+  constructor(container, handlers) {
+    this.container = container;
+    this.handlers = handlers;
+  }
+
+  /**
+   * Renderiza o lote visível da coleção filtrada no formato selecionado (grid ou list).
+   */
+  render({
+    books,
+    totalFilteredCount = books.length,
+    batchSize = 24,
+    categoriesById,
+    viewMode,
+    hasAnyBookInLibrary,
+    activeTag = "",
+    isWishlistView = false,
+  }) {
+    this.container.replaceChildren();
+
+    if (books.length === 0) {
+      this.container.appendChild(
+        this.#createEmptyState(hasAnyBookInLibrary, isWishlistView)
+      );
+      return;
+    }
+
+    const fragment = document.createDocumentFragment();
+    const wrapper = document.createElement("div");
+    wrapper.className = viewMode === "list" ? "books-list" : "books-grid";
+
+    for (const book of books) {
+      const category = book.categoryId ? categoriesById.get(book.categoryId) : null;
+      wrapper.appendChild(this.#createBookCard(book, category, viewMode, activeTag));
+    }
+
+    fragment.appendChild(wrapper);
+
+    if (totalFilteredCount > books.length) {
+      fragment.appendChild(
+        this.#createPaginationBar({
+          shownCount: books.length,
+          totalCount: totalFilteredCount,
+          batchSize,
+        })
+      );
+    }
+
+    this.container.appendChild(fragment);
+  }
+
+  #createPaginationBar({ shownCount, totalCount, batchSize }) {
+    const remaining = totalCount - shownCount;
+    const nextStep = Math.min(batchSize, remaining);
+
+    const bar = document.createElement("div");
+    bar.className = "pagination-bar";
+    bar.setAttribute("role", "navigation");
+    bar.setAttribute("aria-label", "Paginação do acervo");
+
+    const info = document.createElement("p");
+    info.className = "pagination-bar__info";
+    info.textContent = `Exibindo ${shownCount} de ${totalCount} livros`;
+
+    const actions = document.createElement("div");
+    actions.className = "pagination-bar__actions";
+
+    if (typeof this.handlers.onLoadMore === "function") {
+      const loadMoreBtn = this.#createActionButton(
+        `Carregar mais (+${nextStep})`,
+        "btn btn--primary",
+        () => this.handlers.onLoadMore()
+      );
+      actions.appendChild(loadMoreBtn);
+    }
+
+    if (remaining > nextStep && typeof this.handlers.onShowAll === "function") {
+      const showAllBtn = this.#createActionButton(
+        `Mostrar todos (${totalCount})`,
+        "btn btn--secondary",
+        () => this.handlers.onShowAll()
+      );
+      actions.appendChild(showAllBtn);
+    }
+
+    bar.append(info, actions);
+    return bar;
+  }
+
+  #createBookCard(book, category, viewMode, activeTag) {
+    const isList = viewMode === "list";
+    const isOverdue = book.isOverdueLoan();
+    const article = document.createElement("article");
+    article.className = [
+      "book-card",
+      isList ? "book-card--list" : "",
+      isOverdue ? "book-card--overdue" : "",
+      book.isWishlist ? "book-card--wishlist" : "",
+    ]
+      .filter(Boolean)
+      .join(" ");
+
+    const body = document.createElement("div");
+    body.className = "book-card__body";
+
+    const cover = this.#createCoverElement(book, category, isList ? "list" : "card");
+    cover.addEventListener("click", () => this.handlers.onInspect(book.id));
+
+    const infoBlock = document.createElement("div");
+    infoBlock.className = "book-card__info";
+
+    const header = document.createElement("div");
+    header.className = "book-card__header";
+
+    const statusBadge = document.createElement("span");
+    if (book.isWishlist) {
+      statusBadge.className = "badge badge--wishlist";
+      statusBadge.textContent = "Lista de Desejos";
+    } else {
+      statusBadge.className = `badge ${isOverdue ? "badge--overdue" : `badge--${book.status}`}`;
+      statusBadge.textContent = isOverdue
+        ? "Empréstimo atrasado"
+        : READING_STATUS_LABELS[book.status] || book.status;
+    }
+
+    const categoryPill = this.#createCategoryPill(category);
+    header.append(statusBadge, categoryPill);
+
+    const title = document.createElement("h3");
+    title.className = "book-card__title";
+    title.textContent = book.title;
+    title.addEventListener("click", () => this.handlers.onInspect(book.id));
+
+    const author = document.createElement("p");
+    author.className = "book-card__author";
+    author.textContent = book.author;
+
+    infoBlock.append(header, title, author);
+
+    if (book.seriesName || book.shelfLocation) {
+      const locSeriesRow = document.createElement("div");
+      locSeriesRow.className = "book-card__tags-inline";
+
+      if (book.seriesName) {
+        const seriesChip = document.createElement("button");
+        seriesChip.type = "button";
+        seriesChip.className = "series-pill";
+        seriesChip.textContent = book.getSeriesBadgeText();
+        seriesChip.title = `Ver todos os volumes de ${book.seriesName}`;
+        seriesChip.addEventListener("click", () => {
+          if (typeof this.handlers.onSelectSeries === "function") {
+            this.handlers.onSelectSeries(book.seriesName);
+          }
+        });
+        locSeriesRow.appendChild(seriesChip);
+      }
+
+      if (book.shelfLocation && !book.isWishlist) {
+        const locChip = document.createElement("button");
+        locChip.type = "button";
+        locChip.className = "location-pill";
+        locChip.textContent = `Estante: ${book.shelfLocation}`;
+        locChip.title = `Filtrar pela localização "${book.shelfLocation}"`;
+        locChip.addEventListener("click", () => {
+          if (typeof this.handlers.onSelectLocation === "function") {
+            this.handlers.onSelectLocation(book.shelfLocation);
+          }
+        });
+        locSeriesRow.appendChild(locChip);
+      }
+
+      infoBlock.appendChild(locSeriesRow);
+    }
+
+    if (book.rating && !book.isWishlist) {
+      infoBlock.appendChild(this.#createStarRating(book.rating));
+    }
+
+    const progressEl = this.#createProgressElement(book);
+    if (progressEl) {
+      infoBlock.appendChild(progressEl);
+    }
+
+    if (!book.isWishlist && book.status === READING_STATUS.LENT) {
+      infoBlock.appendChild(this.#createLoanPill(book, isOverdue));
+    }
+
+    if (book.tags.length > 0) {
+      infoBlock.appendChild(this.#createTagList(book.tags, activeTag));
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "book-card__meta";
+    const metaParts = [];
+    if (book.year) metaParts.push(String(book.year));
+    if (book.pages) metaParts.push(`${book.pages} págs.`);
+    if (book.quotes.length > 0) {
+      metaParts.push(
+        book.quotes.length === 1 ? "1 citação" : `${book.quotes.length} citações`
+      );
+    }
+    if (book.isbn) metaParts.push(`ISBN ${book.isbn}`);
+    meta.textContent = metaParts.join(" • ");
+
+    if (metaParts.length > 0) {
+      infoBlock.appendChild(meta);
+    }
+
+    body.append(cover, infoBlock);
+
+    const footer = document.createElement("div");
+    footer.className = "book-card__footer";
+
+    if (book.isWishlist && typeof this.handlers.onMoveToLibrary === "function") {
+      const acquireBtn = this.#createActionButton(
+        "Mover p/ estante",
+        "btn btn--primary btn--sm",
+        () => this.handlers.onMoveToLibrary(book.id)
+      );
+      footer.appendChild(acquireBtn);
+    }
+
+    const detailsBtn = this.#createActionButton("Detalhes", "btn btn--ghost btn--sm", () =>
+      this.handlers.onInspect(book.id)
+    );
+    const editBtn = this.#createActionButton("Editar", "btn btn--secondary btn--sm", () =>
+      this.handlers.onEdit(book.id)
+    );
+    const deleteBtn = this.#createActionButton("Remover", "btn btn--ghost btn--sm", () =>
+      this.handlers.onDelete(book.id)
+    );
+
+    footer.append(detailsBtn, editBtn, deleteBtn);
+    article.append(body, footer);
+
+    return article;
+  }
+
+  #createTagList(tags, activeTag) {
+    const list = document.createElement("div");
+    list.className = "tag-list";
+
+    const normalizedActive = String(activeTag || "").toLowerCase();
+
+    for (const tag of tags) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      const isSelected = normalizedActive === tag.toLowerCase();
+      chip.className = `tag-chip${isSelected ? " is-active" : ""}`;
+      chip.textContent = `#${tag}`;
+      chip.title = isSelected ? "Limpar filtro de tag" : `Filtrar pela tag #${tag}`;
+      chip.addEventListener("click", () => {
+        if (typeof this.handlers.onSelectTag === "function") {
+          this.handlers.onSelectTag(tag);
+        }
+      });
+      list.appendChild(chip);
+    }
+
+    return list;
+  }
+
+  #createStarRating(rating) {
+    const container = document.createElement("div");
+    container.className = "rating-stars";
+    container.setAttribute("aria-label", `Avaliação ${rating} de 5 estrelas`);
+
+    for (let i = 1; i <= 5; i += 1) {
+      const star = document.createElement("span");
+      star.className = `rating-stars__star${i <= rating ? " is-filled" : ""}`;
+      star.textContent = i <= rating ? "★" : "☆";
+      star.setAttribute("aria-hidden", "true");
+      container.appendChild(star);
+    }
+
+    const label = document.createElement("span");
+    label.className = "rating-stars__label";
+    label.textContent = `${rating}/5`;
+    container.appendChild(label);
+
+    return container;
+  }
+
+  #createProgressElement(book) {
+    if (book.isWishlist) {
+      return null;
+    }
+
+    const progress = book.getReadingProgress();
+    const shouldShow =
+      progress.percentage !== null &&
+      (book.status === READING_STATUS.READING ||
+        (book.currentPage !== null && book.currentPage > 0));
+
+    if (!shouldShow) {
+      return null;
+    }
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "reading-progress";
+
+    const meta = document.createElement("div");
+    meta.className = "reading-progress__meta";
+
+    const pagesText = document.createElement("span");
+    pagesText.textContent = `Pág. ${progress.currentPage} de ${progress.totalPages}`;
+
+    const pctText = document.createElement("span");
+    pctText.textContent = `${progress.percentage}%`;
+
+    meta.append(pagesText, pctText);
+
+    const track = document.createElement("div");
+    track.className = "reading-progress__track";
+    track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-valuemin", "0");
+    track.setAttribute("aria-valuemax", "100");
+    track.setAttribute("aria-valuenow", String(progress.percentage));
+
+    const fill = document.createElement("div");
+    fill.className = `reading-progress__fill${
+      progress.percentage === 100 ? " reading-progress__fill--done" : ""
+    }`;
+    fill.style.width = `${progress.percentage}%`;
+
+    track.appendChild(fill);
+    wrapper.append(meta, track);
+    return wrapper;
+  }
+
+  #createLoanPill(book, isOverdue) {
+    const pill = document.createElement("div");
+    pill.className = `loan-pill${isOverdue ? " loan-pill--overdue" : ""}`;
+
+    const parts = [];
+    parts.push(
+      book.loan.lentTo ? `Para: ${book.loan.lentTo}` : "Destinatário não informado"
+    );
+    if (book.loan.dueDate) {
+      parts.push(
+        isOverdue
+          ? `Venceu em ${formatDatePtBr(book.loan.dueDate)}`
+          : `Devolução: ${formatDatePtBr(book.loan.dueDate)}`
+      );
+    }
+    pill.textContent = parts.join(" • ");
+    return pill;
+  }
+
+  #createCoverElement(book, category, variant) {
+    const wrapper = document.createElement("div");
+    wrapper.className = `book-cover book-cover--${variant}`;
+
+    const accentColor = category ? category.color : DEFAULT_CATEGORY_COLOR;
+
+    if (!book.coverUrl) {
+      wrapper.appendChild(this.#createCoverPlaceholder(book.title, accentColor));
+      return wrapper;
+    }
+
+    const img = document.createElement("img");
+    img.className = "book-cover__img";
+    img.src = book.coverUrl;
+    img.alt = `Capa do livro ${book.title}`;
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.addEventListener(
+      "error",
+      () => {
+        wrapper.replaceChildren(this.#createCoverPlaceholder(book.title, accentColor));
+      },
+      { once: true }
+    );
+
+    wrapper.appendChild(img);
+    return wrapper;
+  }
+
+  #createCoverPlaceholder(title, accentColor) {
+    const box = document.createElement("div");
+    box.className = "book-cover__placeholder";
+    box.style.setProperty("--cover-accent", accentColor);
+
+    const initials = document.createElement("span");
+    initials.className = "book-cover__initials";
+    initials.textContent = this.#extractInitials(title);
+
+    const caption = document.createElement("span");
+    caption.className = "book-cover__caption";
+    caption.textContent = title;
+
+    box.append(initials, caption);
+    return box;
+  }
+
+  #extractInitials(title) {
+    const words = String(title || "")
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean);
+    if (words.length === 0) return "MB";
+    if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+
+  #createCategoryPill(category) {
+    const pill = document.createElement("span");
+    pill.className = "category-pill";
+
+    const dot = document.createElement("span");
+    dot.className = "category-item__dot";
+    dot.style.backgroundColor = category ? category.color : "#9a9186";
+    dot.setAttribute("aria-hidden", "true");
+
+    const name = document.createElement("span");
+    name.textContent = category ? category.name : "Sem categoria";
+
+    pill.append(dot, name);
+    return pill;
+  }
+
+  #createActionButton(label, className, onClick) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = label;
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  #createEmptyState(hasAnyBookInLibrary, isWishlistView) {
+    const container = document.createElement("div");
+    container.className = "empty-state";
+
+    const title = document.createElement("h3");
+    title.className = "empty-state__title";
+
+    const description = document.createElement("p");
+    description.className = "empty-state__desc";
+
+    if (isWishlistView) {
+      title.textContent = "Sua lista de desejos está vazia";
+      description.textContent =
+        "Salve aqui os livros que você quer ler ou comprar futuramente e mova-os para a estante quando adquirir.";
+    } else if (hasAnyBookInLibrary) {
+      title.textContent = "Nenhum livro encontrado neste filtro";
+      description.textContent =
+        "Tente limpar a busca, remover a tag ativa, trocar o status ou escolher outra categoria.";
+    } else {
+      title.textContent = "Sua estante ainda está vazia";
+      description.textContent =
+        "Comece cadastrando seus livros favoritos ou carregue alguns exemplos para explorar o sistema.";
+    }
+
+    const actions = document.createElement("div");
+    actions.className = "empty-state__actions";
+
+    const addBtn = this.#createActionButton(
+      isWishlistView ? "+ Adicionar à lista de desejos" : "+ Adicionar livro",
+      "btn btn--primary",
+      () => this.handlers.onCreateFirst()
+    );
+    actions.appendChild(addBtn);
+
+    if (!hasAnyBookInLibrary) {
+      const sampleBtn = this.#createActionButton(
+        "Carregar livros de exemplo",
+        "btn btn--secondary",
+        () => this.handlers.onLoadSamples()
+      );
+      actions.appendChild(sampleBtn);
+    }
+
+    container.append(title, description, actions);
+    return container;
+  }
+}

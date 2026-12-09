@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#2f5249" />
+  <meta
+    http-equiv="Content-Security-Policy"
+    content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://js.hcaptcha.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; frame-src https://challenges.cloudflare.com https://newassets.hcaptcha.com; connect-src 'self' https://*.supabase.co https://www.googleapis.com https://openlibrary.org https://covers.openlibrary.org https://brasilapi.com.br https://*.firebaseio.com https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
+  />
+  <meta
+    name="description"
+    content="Minha Biblioteca — Acervo pessoal com login multiusuário, sincronização granular offline-first, upload de capas, scanner ISBN, empréstimos, séries, estatísticas e estante compartilhável."
+  />
+  <title>Minha Biblioteca — Acervo Pessoal</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <script src="src/theme-init.js"></script>
+  <link rel="stylesheet" href="src/styles/tokens.css" />
+  <link rel="stylesheet" href="src/styles/base.css" />
+  <link rel="stylesheet" href="src/styles/components.css" />
+</head>
+<body>
+  <!-- Modo Estante Compartilhada (Somente Leitura) -->
+  <div id="public-profile-root" hidden></div>
+
+  <!-- Aplicação Principal -->
+  <div id="app-shell" class="app-shell">
+    <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+    <aside id="app-sidebar" class="sidebar" aria-label="Navegação de categorias e conta">
+      <div class="sidebar__brand-row">
+        <div class="brand">
+          <div class="brand__mark" aria-hidden="true">MB</div>
+          <div>
+            <h1 class="brand__title">Minha Biblioteca</h1>
+            <p class="brand__subtitle">Acervo Pessoal</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          id="btn-drawer-close"
+          class="icon-btn drawer-close-btn"
+          aria-label="Fechar menu de estantes"
+        >
+          &times;
+        </button>
+      </div>
+
+      <button
+        type="button"
+        id="btn-account-card"
+        class="account-card"
+        aria-label="Abrir configurações de conta e autenticação"
+      >
+        <span id="account-avatar" class="account-card__avatar" aria-hidden="true">CV</span>
+        <span class="account-card__info">
+          <strong id="account-name" class="account-card__name">Modo Convidado</strong>
+          <span id="account-subtitle" class="account-card__sub">Entrar ou criar conta na nuvem</span>
+        </span>
+      </button>
+
+      <button
+        type="button"
+        id="btn-admin-panel"
+        class="btn btn--secondary btn--sm btn--full admin-trigger-btn"
+        hidden
+      >
+        Configuração Admin
+      </button>
+
+      <section class="sidebar__section" aria-labelledby="categories-heading">
+        <div class="sidebar__section-header">
+          <h2 id="categories-heading" class="sidebar__heading">Estantes</h2>
+          <button
+            type="button"
+            id="btn-new-category"
+            class="btn btn--ghost btn--sm"
+            aria-label="Criar nova categoria"
+          >
+            + Nova
+          </button>
+        </div>
+        <nav id="category-list" class="category-list"></nav>
+      </section>
+
+      <footer class="sidebar__footer">
+        <button type="button" id="btn-share-shelf" class="btn btn--secondary btn--full">
+          Compartilhar estante
+        </button>
+        <button type="button" id="btn-cloud-sync" class="btn btn--secondary btn--full sync-trigger">
+          <span id="cloud-sync-dot" class="sync-dot sync-dot--local" aria-hidden="true"></span>
+          <span id="cloud-sync-status" class="sync-trigger__text">Modo Convidado (somente local)</span>
+        </button>
+        <button type="button" id="btn-theme-toggle" class="btn btn--secondary btn--full">
+          &#9790; Tema escuro
+        </button>
+        <button type="button" id="btn-install-pwa" class="btn btn--primary btn--full" hidden>
+          Instalar aplicativo
+        </button>
+
+        <div class="sidebar__backup-grid">
+          <button type="button" id="btn-export-json" class="btn btn--secondary btn--sm">
+            Exportar JSON
+          </button>
+          <label class="btn btn--ghost btn--sm file-upload-label" for="input-import-json">
+            Importar JSON
+            <input id="input-import-json" type="file" accept="application/json" hidden />
+          </label>
+          <button type="button" id="btn-export-csv" class="btn btn--secondary btn--sm">
+            Exportar CSV
+          </button>
+          <label class="btn btn--ghost btn--sm file-upload-label" for="input-import-csv">
+            Importar CSV
+            <input id="input-import-csv" type="file" accept=".csv,text/csv" hidden />
+          </label>
+        </div>
+        <button type="button" id="btn-export-encrypted" class="btn btn--secondary btn--sm btn--full">
+          Backup Criptografado (AES-256)
+        </button>
+      </footer>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar__leading">
+          <button
+            type="button"
+            id="btn-menu-toggle"
+            class="menu-toggle-btn"
+            aria-label="Abrir estantes e menu"
+            aria-controls="app-sidebar"
+            aria-expanded="false"
+          >
+            &#9776;
+          </button>
+          <div class="topbar__title-group">
+            <h2 id="active-category-title" class="page-title">Todos os livros</h2>
+            <p id="library-stats" class="page-subtitle">0 livros no acervo</p>
+          </div>
+        </div>
+        <div class="topbar__actions">
+          <button
+            type="button"
+            id="btn-toggle-stats"
+            class="btn btn--secondary"
+            aria-expanded="true"
+            aria-controls="stats-panel"
+          >
+            Ocultar estatísticas
+          </button>
+          <button
+            type="button"
+            id="btn-batch-scan"
+            class="btn btn--secondary"
+            title="Escanear vários ISBNs em sequência pela câmera"
+          >
+            Cadastro em lote
+          </button>
+          <button type="button" id="btn-new-book" class="btn btn--primary" title="Atalho: tecla N">
+            + Adicionar livro
+          </button>
+        </div>
+      </header>
+
+      <div id="overdue-banner" class="overdue-banner" role="alert" hidden></div>
+
+      <section id="stats-panel" class="stats-panel" aria-label="Painel de estatísticas e meta anual">
+        <div id="stats-container"></div>
+      </section>
+
+      <section id="catalog-toolbar" class="toolbar" aria-label="Filtros e visualização">
+        <div class="search-box">
+          <label for="search-input" class="sr-only">Buscar livros</label>
+          <input
+            id="search-input"
+            type="search"
+            class="input"
+            placeholder="Buscar título, autor, série, ISBN, tags, citações ou empréstimo... (atalho /)"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="toolbar__controls">
+          <label for="location-filter" class="sr-only">Filtrar por localização física</label>
+          <select id="location-filter" class="select" hidden>
+            <option value="">Todas as estantes físicas</option>
+          </select>
+
+          <label for="status-filter" class="sr-only">Filtrar por status</label>
+          <select id="status-filter" class="select">
+            <option value="all">Todos os status</option>
+            <option value="shelf">Na estante</option>
+            <option value="reading">Lendo</option>
+            <option value="read">Lido</option>
+            <option value="lent">Emprestado</option>
+            <option value="overdue">Empréstimos atrasados</option>
+          </select>
+
+          <label for="sort-select" class="sr-only">Ordenar livros</label>
+          <select id="sort-select" class="select">
+            <option value="recent">Mais recentes</option>
+            <option value="rating-desc">Melhor avaliação</option>
+            <option value="series-asc">Série e volume</option>
+            <option value="title-asc">Título (A–Z)</option>
+            <option value="title-desc">Título (Z–A)</option>
+            <option value="author-asc">Autor (A–Z)</option>
+            <option value="year-desc">Ano (mais novo)</option>
+          </select>
+
+          <div class="view-toggle" role="group" aria-label="Modo de visualização">
+            <button
+              type="button"
+              id="btn-view-grid"
+              class="view-toggle__btn is-active"
+              data-view="grid"
+              aria-pressed="true"
+            >
+              Grade
+            </button>
+            <button
+              type="button"
+              id="btn-view-list"
+              class="view-toggle__btn"
+              data-view="list"
+              aria-pressed="false"
+            >
+              Lista
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div id="series-filter-banner" class="series-banner" hidden></div>
+      <div id="tag-filter-bar" class="tag-bar" aria-label="Filtrar por tags" hidden></div>
+
+      <section id="series-container" class="series-region" aria-live="polite" hidden></section>
+      <section id="books-container" class="books-region" aria-live="polite"></section>
+    </main>
+  </div>
+
+  <!-- Modal Container -->
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div
+      id="modal-dialog"
+      class="modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+    >
+      <header class="modal__header">
+        <h3 id="modal-title" class="modal__title"></h3>
+        <button type="button" id="modal-close" class="icon-btn" aria-label="Fechar janela">
+          &times;
+        </button>
+      </header>
+      <div id="modal-body" class="modal__body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Region -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

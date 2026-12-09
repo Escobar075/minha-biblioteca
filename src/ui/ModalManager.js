@@ -1,0 +1,1396 @@
+import {
+  DEFAULT_CATEGORY_COLOR,
+  READING_STATUS,
+  READING_STATUS_LABELS,
+} from "../domain/constants.js";
+import { formatDatePtBr, getTodayIsoDate } from "../utils/validators.js";
+
+/**
+ * Gerenciador centralizado de diálogos modais acessíveis (formulário completo de livro
+ * com busca ISBN/título + scanner de câmera, detalhes interativos com progresso, empréstimos
+ * e citações, categorias, meta anual e confirmações) e toasts com suporte a Desfazer (Undo).
+ */
+export class ModalManager {
+  constructor() {
+    this.backdrop = document.getElementById("modal-backdrop");
+    this.titleEl = document.getElementById("modal-title");
+    this.bodyEl = document.getElementById("modal-body");
+    this.closeBtn = document.getElementById("modal-close");
+    this.toastContainer = document.getElementById("toast-container");
+    this.onCloseCleanup = null;
+
+    this.#bindGlobalCloseEvents();
+  }
+
+  isOpen() {
+    return !this.backdrop.hidden;
+  }
+
+  /**
+   * Abre um modal genérico com conteúdo DOM construído por um módulo externo (OCP).
+   * @param {{ title: string, content: HTMLElement, onClose?: () => void }} params
+   */
+  openCustom({ title, content, onClose }) {
+    this.#open(title);
+    if (typeof onClose === "function") {
+      this.onCloseCleanup = onClose;
+    }
+    this.bodyEl.appendChild(content);
+  }
+
+  close() {
+    this.#runCleanup();
+    this.backdrop.hidden = true;
+    this.bodyEl.replaceChildren();
+  }
+
+  /**
+   * Exibe notificação toast, com suporte opcional a botão de ação (ex.: "Desfazer").
+   * @param {string} message
+   * @param {string | { type?: string, actionLabel?: string, onAction?: () => void, durationMs?: number }} [typeOrOptions]
+   */
+  showToast(message, typeOrOptions = "info") {
+    const options =
+      typeof typeOrOptions === "string"
+        ? { type: typeOrOptions }
+        : typeOrOptions || {};
+
+    const toast = document.createElement("div");
+    toast.className = `toast${options.type === "error" ? " toast--error" : ""}`;
+
+    const text = document.createElement("span");
+    text.textContent = message;
+    toast.appendChild(text);
+
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      toast.remove();
+    };
+
+    if (options.actionLabel && typeof options.onAction === "function") {
+      const actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = "toast__action";
+      actionBtn.textContent = options.actionLabel;
+      actionBtn.addEventListener("click", () => {
+        options.onAction();
+        dismiss();
+      });
+      toast.appendChild(actionBtn);
+    }
+
+    this.toastContainer.appendChild(toast);
+    const duration = options.durationMs || (options.actionLabel ? 6000 : 3400);
+    window.setTimeout(dismiss, duration);
+  }
+
+  /* ------------------------------------------------------------------------
+     Modal: Formulário de Livro (ISBN/Título Lookup + Scanner + Todos os Campos)
+     ------------------------------------------------------------------------ */
+
+  openBookForm({
+    book = null,
+    categories = [],
+    defaultWishlist = false,
+    defaultSeriesName = "",
+    defaultSeriesVolume = "",
+    tagSuggestions = [],
+    seriesSuggestions = [],
+    locationSuggestions = [],
+    canUploadCover = false,
+    onUploadCover = null,
+    onLookup,
+    onStartScan,
+    onStopScan,
+    onSubmit,
+  }) {
+    const isEditing = Boolean(book);
+    this.#open(isEditing ? "Editar livro" : "Adicionar novo livro");
+
+    if (typeof onStopScan === "function") {
+      this.onCloseCleanup = () => onStopScan();
+    }
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "form-stack";
+
+    // --- Painel de Busca Automática (ISBN/Título) e Scanner de Câmera ---
+    const lookupPanel = document.createElement("div");
+    lookupPanel.className = "lookup-panel";
+
+    const lookupHeader = document.createElement("div");
+    lookupHeader.className = "lookup-panel__header";
+
+    const lookupTitle = document.createElement("span");
+    lookupTitle.className = "form-label";
+    lookupTitle.textContent = "Preenchimento automático (ISBN ou título)";
+
+    const scanBtn = document.createElement("button");
+    scanBtn.type = "button";
+    scanBtn.className = "btn btn--secondary btn--sm";
+    scanBtn.textContent = "Escanear código de barras";
+    lookupHeader.append(lookupTitle, scanBtn);
+
+    const lookupBar = document.createElement("div");
+    lookupBar.className = "lookup-bar";
+
+    const lookupInput = document.createElement("input");
+    lookupInput.type = "search";
+    lookupInput.className = "input";
+    lookupInput.placeholder = "Ex.: 9788576082675 ou Código Limpo";
+    lookupInput.value = book?.isbn || "";
+
+    const lookupBtn = document.createElement("button");
+    lookupBtn.type = "button";
+    lookupBtn.className = "btn btn--primary btn--sm";
+    lookupBtn.textContent = "Buscar";
+
+    lookupBar.append(lookupInput, lookupBtn);
+
+    const lookupFeedback = document.createElement("p");
+    lookupFeedback.className = "lookup-feedback";
+    lookupFeedback.hidden = true;
+
+    const lookupResults = document.createElement("div");
+    lookupResults.className = "lookup-results";
+    lookupResults.hidden = true;
+
+    // Container do Scanner de Câmera
+    const scannerBox = document.createElement("div");
+    scannerBox.className = "scanner-box";
+    scannerBox.hidden = true;
+
+    const scannerViewport = document.createElement("div");
+    scannerViewport.className = "scanner-viewport";
+
+    const scannerControls = document.createElement("div");
+    scannerControls.className = "scanner-controls";
+    const scannerHint = document.createElement("span");
+    scannerHint.className = "lookup-feedback";
+    scannerHint.textContent = "Aponte a câmera para o código de barras ISBN na contracapa.";
+    const stopScanBtn = document.createElement("button");
+    stopScanBtn.type = "button";
+    stopScanBtn.className = "btn btn--ghost btn--sm";
+    stopScanBtn.textContent = "Fechar câmera";
+    scannerControls.append(scannerHint, stopScanBtn);
+
+    scannerBox.append(scannerViewport, scannerControls);
+    lookupPanel.append(lookupHeader, lookupBar, scannerBox, lookupFeedback, lookupResults);
+
+    // --- Formulário Principal ---
+    const form = document.createElement("form");
+    form.className = "form-stack";
+
+    // Pré-visualização de capa + Título & Autor
+    const identityRow = document.createElement("div");
+    identityRow.className = "form-identity-row";
+
+    const coverPreview = document.createElement("div");
+    coverPreview.className = "cover-preview";
+
+    const identityFields = document.createElement("div");
+    identityFields.className = "form-stack";
+    identityFields.style.gap = "0.75rem";
+
+    const titleField = this.#createInputField("Título *", "title", "text", book?.title || "", true);
+    const authorField = this.#createInputField("Autor *", "author", "text", book?.author || "", true);
+    identityFields.append(titleField, authorField);
+    identityRow.append(coverPreview, identityFields);
+
+    // Toggle Lista de Desejos
+    const wishlistRow = document.createElement("label");
+    wishlistRow.className = "checkbox-field";
+    const wishlistCheckbox = document.createElement("input");
+    wishlistCheckbox.type = "checkbox";
+    wishlistCheckbox.name = "isWishlist";
+    wishlistCheckbox.checked = isEditing ? Boolean(book.isWishlist) : Boolean(defaultWishlist);
+    const wishlistText = document.createElement("span");
+    wishlistText.textContent = "Salvar na Lista de Desejos (ainda quero comprar)";
+    wishlistRow.append(wishlistCheckbox, wishlistText);
+
+    // Categoria & Status
+    const rowCatStatus = document.createElement("div");
+    rowCatStatus.className = "form-row";
+    const categoryField = this.#createCategorySelect(categories, book?.categoryId || "");
+    const statusField = this.#createStatusSelect(book?.status || READING_STATUS.SHELF);
+    const statusSelect = statusField.querySelector("select");
+    rowCatStatus.append(categoryField, statusField);
+
+    // Localização Física na Estante (ex.: Sala — Prateleira 2)
+    const locationField = this.#createInputField(
+      "Localização física na estante (opcional)",
+      "shelfLocation",
+      "text",
+      book?.shelfLocation || ""
+    );
+    const locationInput = locationField.querySelector("input");
+    locationInput.placeholder = "Ex.: Sala • Estante A (Prateleira 2)";
+
+    if (locationSuggestions.length > 0) {
+      const locListId = "shelf-locations-suggestions";
+      const datalist = document.createElement("datalist");
+      datalist.id = locListId;
+      for (const loc of locationSuggestions) {
+        const opt = document.createElement("option");
+        opt.value = loc;
+        datalist.appendChild(opt);
+      }
+      locationInput.setAttribute("list", locListId);
+      locationField.appendChild(datalist);
+    }
+
+    // Seção: Série / Coleção (opcional)
+    const seriesSection = document.createElement("div");
+    seriesSection.className = "form-subsection";
+
+    const seriesTitle = document.createElement("div");
+    seriesTitle.className = "form-subsection__title";
+    seriesTitle.textContent = "Série ou Coleção (opcional)";
+
+    const seriesRow = document.createElement("div");
+    seriesRow.className = "form-row form-row--series";
+
+    const seriesNameField = this.#createInputField(
+      "Nome da série",
+      "seriesName",
+      "text",
+      book?.seriesName || defaultSeriesName || ""
+    );
+    const seriesNameInput = seriesNameField.querySelector("input");
+    seriesNameInput.placeholder = "Ex.: Crônicas de Duna";
+
+    if (seriesSuggestions.length > 0) {
+      const datalistId = "series-suggestions-list";
+      const datalist = document.createElement("datalist");
+      datalist.id = datalistId;
+      for (const sName of seriesSuggestions) {
+        const opt = document.createElement("option");
+        opt.value = sName;
+        datalist.appendChild(opt);
+      }
+      seriesNameInput.setAttribute("list", datalistId);
+      seriesNameField.appendChild(datalist);
+    }
+
+    const seriesVolField = this.#createInputField(
+      "Volume (#)",
+      "seriesVolume",
+      "number",
+      book?.seriesVolume ?? defaultSeriesVolume ?? ""
+    );
+    const seriesVolInput = seriesVolField.querySelector("input");
+    seriesVolInput.min = "1";
+    seriesVolInput.step = "1";
+    seriesVolInput.placeholder = "1";
+
+    const seriesTotalField = this.#createInputField(
+      "Total vols.",
+      "seriesTotalVolumes",
+      "number",
+      book?.seriesTotalVolumes ?? ""
+    );
+    const seriesTotalInput = seriesTotalField.querySelector("input");
+    seriesTotalInput.min = "1";
+    seriesTotalInput.placeholder = "3";
+
+    seriesRow.append(seriesNameField, seriesVolField, seriesTotalField);
+    seriesSection.append(seriesTitle, seriesRow);
+
+    // Seção Condicional: Controle de Empréstimo
+    const loanSection = document.createElement("div");
+    loanSection.className = "form-subsection form-subsection--loan";
+
+    const loanTitle = document.createElement("div");
+    loanTitle.className = "form-subsection__title";
+    loanTitle.textContent = "Dados do empréstimo";
+
+    const lentToField = this.#createInputField(
+      "Emprestado para",
+      "lentTo",
+      "text",
+      book?.loan?.lentTo || ""
+    );
+    const loanDatesRow = document.createElement("div");
+    loanDatesRow.className = "form-row";
+    const lentAtField = this.#createInputField(
+      "Data do empréstimo",
+      "lentAt",
+      "date",
+      book?.loan?.lentAt || ""
+    );
+    const dueDateField = this.#createInputField(
+      "Previsão de devolução",
+      "dueDate",
+      "date",
+      book?.loan?.dueDate || ""
+    );
+    loanDatesRow.append(lentAtField, dueDateField);
+    loanSection.append(loanTitle, lentToField, loanDatesRow);
+
+    // Ano, Páginas e Página Atual
+    const rowMetrics = document.createElement("div");
+    rowMetrics.className = "form-row form-row--three";
+    const yearField = this.#createInputField("Ano", "year", "number", book?.year ?? "");
+    const pagesField = this.#createInputField("Total de págs.", "pages", "number", book?.pages ?? "");
+    const currentPageField = this.#createInputField(
+      "Página atual",
+      "currentPage",
+      "number",
+      book?.currentPage ?? ""
+    );
+    rowMetrics.append(yearField, pagesField, currentPageField);
+
+    // Seção de Leitura (Avaliação + Datas)
+    const readingSection = document.createElement("div");
+    readingSection.className = "form-subsection";
+
+    const ratingControl = this.#createRatingPicker(book?.rating ?? null);
+
+    const rowReadingDates = document.createElement("div");
+    rowReadingDates.className = "form-row";
+    const startedAtField = this.#createInputField(
+      "Início da leitura",
+      "startedAt",
+      "date",
+      book?.startedAt || ""
+    );
+    const finishedAtField = this.#createInputField(
+      "Término da leitura",
+      "finishedAt",
+      "date",
+      book?.finishedAt || ""
+    );
+    rowReadingDates.append(startedAtField, finishedAtField);
+    readingSection.append(ratingControl.element, rowReadingDates);
+
+    // Tags Múltiplas + Sugestões Clicáveis
+    const tagsField = this.#createInputField(
+      "Tags (separadas por vírgula)",
+      "tags",
+      "text",
+      Array.isArray(book?.tags) ? book.tags.join(", ") : ""
+    );
+    const tagsInput = tagsField.querySelector("input");
+    tagsInput.placeholder = "Ex.: favorito, capa dura, autografado";
+
+    if (tagSuggestions.length > 0) {
+      const suggestionsBar = document.createElement("div");
+      suggestionsBar.className = "tag-suggestions";
+      for (const suggestion of tagSuggestions.slice(0, 10)) {
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "tag-chip";
+        chip.textContent = `+ #${suggestion}`;
+        chip.addEventListener("click", () => {
+          const currentTags = tagsInput.value
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+          if (!currentTags.some((t) => t.toLowerCase() === suggestion.toLowerCase())) {
+            currentTags.push(suggestion);
+            tagsInput.value = currentTags.join(", ");
+          }
+        });
+        suggestionsBar.appendChild(chip);
+      }
+      tagsField.appendChild(suggestionsBar);
+    }
+
+    // ISBN, URL da Capa e Upload de Foto/Capa Própria (Cloud Storage)
+    const rowIdentifiers = document.createElement("div");
+    rowIdentifiers.className = "form-row";
+    const isbnField = this.#createInputField("ISBN", "isbn", "text", book?.isbn || "");
+    const coverUrlField = this.#createInputField(
+      "URL da capa (HTTPS)",
+      "coverUrl",
+      "url",
+      book?.coverUrl || ""
+    );
+    rowIdentifiers.append(isbnField, coverUrlField);
+
+    const coverUploadRow = document.createElement("div");
+    coverUploadRow.className = "cover-upload-row";
+
+    const coverFileLabel = document.createElement("label");
+    coverFileLabel.className = "btn btn--secondary btn--sm file-upload-label";
+    coverFileLabel.textContent = canUploadCover
+      ? "Fotografar / Enviar capa para nuvem"
+      : "Enviar capa própria (requer login)";
+
+    const coverFileInput = document.createElement("input");
+    coverFileInput.type = "file";
+    coverFileInput.accept = "image/*";
+    coverFileInput.setAttribute("capture", "environment");
+    coverFileInput.hidden = true;
+    coverFileLabel.appendChild(coverFileInput);
+
+    const coverUploadStatus = document.createElement("span");
+    coverUploadStatus.className = "lookup-feedback";
+    coverUploadStatus.textContent = canUploadCover
+      ? "Comprime automaticamente e salva no seu Supabase Storage."
+      : "Entre na sua conta Supabase para hospedar fotos da câmera na nuvem.";
+
+    coverUploadRow.append(coverFileLabel, coverUploadStatus);
+
+    const notesField = this.#createTextareaField("Notas pessoais", "notes", book?.notes || "");
+    const actions = this.#createFormActions(isEditing ? "Salvar alterações" : "Cadastrar livro");
+
+    form.append(
+      identityRow,
+      wishlistRow,
+      rowCatStatus,
+      locationField,
+      seriesSection,
+      loanSection,
+      rowMetrics,
+      readingSection,
+      tagsField,
+      rowIdentifiers,
+      coverUploadRow,
+      notesField,
+      actions
+    );
+
+    // Referências diretas dos inputs para preenchimento automático
+    const titleInput = titleField.querySelector("input");
+    const authorInput = authorField.querySelector("input");
+    const yearInput = yearField.querySelector("input");
+    const pagesInput = pagesField.querySelector("input");
+    const isbnInput = isbnField.querySelector("input");
+    const coverUrlInput = coverUrlField.querySelector("input");
+    const lentAtInput = lentAtField.querySelector("input");
+
+    const updateCoverPreview = () => {
+      this.#renderCoverPreview(coverPreview, coverUrlInput.value.trim(), titleInput.value.trim());
+    };
+    updateCoverPreview();
+    coverUrlInput.addEventListener("input", updateCoverPreview);
+    titleInput.addEventListener("input", updateCoverPreview);
+
+    coverFileInput.addEventListener("change", async (event) => {
+      const [file] = event.target.files || [];
+      event.target.value = "";
+      if (!file) return;
+
+      if (typeof onUploadCover !== "function") {
+        this.showToast("Entre na sua conta Supabase para enviar capas próprias.", "error");
+        return;
+      }
+
+      coverUploadStatus.textContent = "Otimizando e enviando imagem da capa...";
+      try {
+        const uploadedUrl = await onUploadCover(file, book?.id || "new-book");
+        coverUrlInput.value = uploadedUrl;
+        updateCoverPreview();
+        coverUploadStatus.textContent = "Capa enviada com sucesso para a nuvem!";
+        this.showToast("Capa enviada e vinculada ao livro!");
+      } catch (error) {
+        coverUploadStatus.textContent = error.message || "Falha ao enviar capa.";
+        this.showToast(error.message || "Falha ao enviar capa.", "error");
+      }
+    });
+
+    const syncVisibility = () => {
+      const isWish = wishlistCheckbox.checked;
+      statusField.hidden = isWish;
+      locationField.hidden = isWish;
+      currentPageField.hidden = isWish;
+      readingSection.hidden = isWish;
+      loanSection.hidden = isWish || statusSelect.value !== READING_STATUS.LENT;
+      if (!isWish && statusSelect.value === READING_STATUS.LENT && !lentAtInput.value) {
+        lentAtInput.value = getTodayIsoDate();
+      }
+    };
+    syncVisibility();
+    wishlistCheckbox.addEventListener("change", syncVisibility);
+    statusSelect.addEventListener("change", syncVisibility);
+
+    const applyLookupResult = (result) => {
+      if (result.title) titleInput.value = result.title;
+      if (result.author) authorInput.value = result.author;
+      if (result.year) yearInput.value = String(result.year);
+      if (result.pages) pagesInput.value = String(result.pages);
+      if (result.isbn) isbnInput.value = result.isbn;
+      if (result.coverUrl) coverUrlInput.value = result.coverUrl;
+      updateCoverPreview();
+      lookupResults.hidden = true;
+      lookupFeedback.hidden = false;
+      lookupFeedback.textContent = `Dados preenchidos via ${result.source}. Revise e salve quando quiser.`;
+    };
+
+    const runLookup = async (rawQuery) => {
+      if (typeof onLookup !== "function") return;
+      const query = String(rawQuery || "").trim();
+      if (!query) {
+        lookupFeedback.hidden = false;
+        lookupFeedback.textContent = "Digite um ISBN ou título para pesquisar.";
+        return;
+      }
+
+      lookupBtn.disabled = true;
+      lookupBtn.textContent = "Buscando...";
+      lookupResults.hidden = true;
+      lookupResults.replaceChildren();
+      lookupFeedback.hidden = false;
+      lookupFeedback.textContent = "Consultando Google Books e Open Library...";
+
+      try {
+        const results = await onLookup(query);
+        if (!results || results.length === 0) {
+          lookupFeedback.textContent =
+            "Nenhum livro encontrado para esta busca. Você pode preencher manualmente.";
+          return;
+        }
+
+        if (results.length === 1) {
+          applyLookupResult(results[0]);
+          return;
+        }
+
+        lookupFeedback.textContent = `${results.length} resultados encontrados. Clique em um para preencher:`;
+        lookupResults.hidden = false;
+
+        for (const item of results) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "lookup-result-item";
+
+          const thumb = document.createElement("div");
+          thumb.className = "lookup-result-item__thumb";
+          this.#renderCoverPreview(thumb, item.coverUrl, item.title);
+
+          const meta = document.createElement("div");
+          meta.className = "lookup-result-item__meta";
+          const name = document.createElement("strong");
+          name.textContent = item.title;
+          const sub = document.createElement("span");
+          const parts = [item.author || "Autor desconhecido"];
+          if (item.year) parts.push(String(item.year));
+          if (item.pages) parts.push(`${item.pages} págs.`);
+          parts.push(item.source);
+          sub.textContent = parts.join(" • ");
+          meta.append(name, sub);
+
+          btn.append(thumb, meta);
+          btn.addEventListener("click", () => applyLookupResult(item));
+          lookupResults.appendChild(btn);
+        }
+      } catch (error) {
+        lookupFeedback.textContent =
+          error.message || "Erro ao consultar API de livros. Tente novamente.";
+      } finally {
+        lookupBtn.disabled = false;
+        lookupBtn.textContent = "Buscar";
+      }
+    };
+
+    lookupBtn.addEventListener("click", () => runLookup(lookupInput.value));
+    lookupInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        runLookup(lookupInput.value);
+      }
+    });
+
+    const closeScanner = async () => {
+      if (typeof onStopScan === "function") {
+        await onStopScan();
+      }
+      scannerBox.hidden = true;
+    };
+
+    stopScanBtn.addEventListener("click", closeScanner);
+
+    scanBtn.addEventListener("click", async () => {
+      if (typeof onStartScan !== "function") return;
+      if (!scannerBox.hidden) {
+        await closeScanner();
+        return;
+      }
+
+      scannerBox.hidden = false;
+      lookupFeedback.hidden = false;
+      lookupFeedback.textContent = "Iniciando câmera...";
+
+      await onStartScan(scannerViewport, {
+        onDetected: async (isbn) => {
+          scannerBox.hidden = true;
+          lookupInput.value = isbn;
+          isbnInput.value = isbn;
+          lookupFeedback.hidden = false;
+          lookupFeedback.textContent = `Código ${isbn} lido! Buscando dados do livro...`;
+          await runLookup(isbn);
+        },
+        onError: (message) => {
+          scannerBox.hidden = true;
+          lookupFeedback.hidden = false;
+          lookupFeedback.textContent = message;
+        },
+      });
+    });
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const formData = new FormData(form);
+      const isWishlist = wishlistCheckbox.checked;
+      const status = isWishlist ? READING_STATUS.SHELF : formData.get("status");
+
+      onSubmit({
+        title: formData.get("title"),
+        author: formData.get("author"),
+        categoryId: formData.get("categoryId") || null,
+        shelfLocation: isWishlist ? "" : formData.get("shelfLocation") || "",
+        seriesName: formData.get("seriesName") || "",
+        seriesVolume: formData.get("seriesVolume") || null,
+        seriesTotalVolumes: formData.get("seriesTotalVolumes") || null,
+        isWishlist,
+        status,
+        year: formData.get("year"),
+        pages: formData.get("pages"),
+        currentPage: isWishlist ? null : formData.get("currentPage"),
+        rating: isWishlist ? null : ratingControl.getValue(),
+        startedAt: isWishlist ? null : formData.get("startedAt"),
+        finishedAt: isWishlist ? null : formData.get("finishedAt"),
+        loan:
+          !isWishlist && status === READING_STATUS.LENT
+            ? {
+                lentTo: formData.get("lentTo"),
+                lentAt: formData.get("lentAt"),
+                dueDate: formData.get("dueDate"),
+              }
+            : null,
+        tags: formData.get("tags"),
+        isbn: formData.get("isbn"),
+        coverUrl: formData.get("coverUrl"),
+        notes: formData.get("notes"),
+      });
+    });
+
+    wrapper.append(lookupPanel, form);
+    this.bodyEl.appendChild(wrapper);
+  }
+
+  /* ------------------------------------------------------------------------
+     Modal: Detalhes do Livro (Capa, Progresso Rápido, Empréstimo e Citações)
+     ------------------------------------------------------------------------ */
+
+  openBookDetails({
+    book,
+    category,
+    onEdit,
+    onUpdateProgress,
+    onReturnLoan,
+    onAddQuote,
+    onDeleteQuote,
+    onMoveToLibrary,
+  }) {
+    this.#open(book.title);
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "form-stack";
+
+    // Cabeçalho com capa e informações principais
+    const hero = document.createElement("div");
+    hero.className = "details-hero";
+
+    const coverBox = document.createElement("div");
+    coverBox.className = "details-hero__cover";
+    this.#renderCoverPreview(coverBox, book.coverUrl, book.title);
+
+    const heroInfo = document.createElement("div");
+    heroInfo.className = "details-hero__info";
+
+    const subtitle = document.createElement("p");
+    subtitle.className = "book-card__author";
+    subtitle.textContent = `Por ${book.author}`;
+
+    const badgesRow = document.createElement("div");
+    badgesRow.className = "details-badges";
+
+    const statusBadge = document.createElement("span");
+    const isOverdue = book.isOverdueLoan();
+    if (book.isWishlist) {
+      statusBadge.className = "badge badge--wishlist";
+      statusBadge.textContent = "Lista de Desejos";
+    } else {
+      statusBadge.className = `badge ${isOverdue ? "badge--overdue" : `badge--${book.status}`}`;
+      statusBadge.textContent = isOverdue
+        ? "Empréstimo atrasado"
+        : READING_STATUS_LABELS[book.status] || book.status;
+    }
+    badgesRow.appendChild(statusBadge);
+
+    if (category) {
+      const catBadge = document.createElement("span");
+      catBadge.className = "category-pill";
+      const dot = document.createElement("span");
+      dot.className = "category-item__dot";
+      dot.style.backgroundColor = category.color;
+      const catText = document.createElement("span");
+      catText.textContent = category.name;
+      catBadge.append(dot, catText);
+      badgesRow.appendChild(catBadge);
+    }
+
+    heroInfo.append(subtitle, badgesRow);
+
+    if (book.seriesName) {
+      const seriesTag = document.createElement("span");
+      seriesTag.className = "series-pill";
+      seriesTag.textContent = book.getSeriesBadgeText();
+      heroInfo.appendChild(seriesTag);
+    }
+
+    if (book.rating && !book.isWishlist) {
+      const ratingEl = document.createElement("div");
+      ratingEl.className = "rating-stars";
+      for (let i = 1; i <= 5; i += 1) {
+        const s = document.createElement("span");
+        s.className = `rating-stars__star${i <= book.rating ? " is-filled" : ""}`;
+        s.textContent = i <= book.rating ? "★" : "☆";
+        ratingEl.appendChild(s);
+      }
+      const lbl = document.createElement("span");
+      lbl.className = "rating-stars__label";
+      lbl.textContent = `${book.rating}/5`;
+      ratingEl.appendChild(lbl);
+      heroInfo.appendChild(ratingEl);
+    }
+
+    if (book.tags.length > 0) {
+      const tagRow = document.createElement("div");
+      tagRow.className = "tag-list";
+      for (const tag of book.tags) {
+        const chip = document.createElement("span");
+        chip.className = "tag-chip tag-chip--static";
+        chip.textContent = `#${tag}`;
+        tagRow.appendChild(chip);
+      }
+      heroInfo.appendChild(tagRow);
+    }
+
+    hero.append(coverBox, heroInfo);
+    wrapper.appendChild(hero);
+
+    // Ação rápida para Lista de Desejos
+    if (book.isWishlist && typeof onMoveToLibrary === "function") {
+      const wishBanner = document.createElement("div");
+      wishBanner.className = "details-callout details-callout--wishlist";
+      const wishMsg = document.createElement("span");
+      wishMsg.textContent = "Este livro está na sua Lista de Desejos.";
+      const moveBtn = document.createElement("button");
+      moveBtn.type = "button";
+      moveBtn.className = "btn btn--primary btn--sm";
+      moveBtn.textContent = "Mover para estante";
+      moveBtn.addEventListener("click", () => onMoveToLibrary(book.id));
+      wishBanner.append(wishMsg, moveBtn);
+      wrapper.appendChild(wishBanner);
+    }
+
+    // Bloco de Empréstimo com devolução rápida
+    if (!book.isWishlist && book.status === READING_STATUS.LENT) {
+      const loanBox = document.createElement("div");
+      loanBox.className = `details-callout${isOverdue ? " details-callout--overdue" : ""}`;
+
+      const loanDetails = document.createElement("div");
+      const loanLine1 = document.createElement("strong");
+      loanLine1.textContent = book.loan.lentTo
+        ? `Emprestado para ${book.loan.lentTo}`
+        : "Emprestado (destinatário não informado)";
+
+      const loanMetaParts = [];
+      if (book.loan.lentAt) loanMetaParts.push(`Desde ${formatDatePtBr(book.loan.lentAt)}`);
+      if (book.loan.dueDate) {
+        loanMetaParts.push(
+          isOverdue
+            ? `Prazo vencido em ${formatDatePtBr(book.loan.dueDate)}`
+            : `Previsão: ${formatDatePtBr(book.loan.dueDate)}`
+        );
+      }
+      const loanLine2 = document.createElement("div");
+      loanLine2.className = "book-card__meta";
+      loanLine2.textContent = loanMetaParts.join(" • ");
+      loanDetails.append(loanLine1, loanLine2);
+
+      loanBox.appendChild(loanDetails);
+
+      if (typeof onReturnLoan === "function") {
+        const returnBtn = document.createElement("button");
+        returnBtn.type = "button";
+        returnBtn.className = "btn btn--secondary btn--sm";
+        returnBtn.textContent = "Registrar devolução";
+        returnBtn.addEventListener("click", () => onReturnLoan(book.id));
+        loanBox.appendChild(returnBtn);
+      }
+
+      wrapper.appendChild(loanBox);
+    }
+
+    // Atualização Rápida de Progresso de Leitura
+    if (!book.isWishlist && book.pages && typeof onUpdateProgress === "function") {
+      const progress = book.getReadingProgress();
+      const progressPanel = document.createElement("div");
+      progressPanel.className = "form-subsection";
+
+      const pHead = document.createElement("div");
+      pHead.className = "reading-progress__meta";
+      const pLabel = document.createElement("strong");
+      pLabel.textContent = `Progresso de leitura (${progress.percentage ?? 0}%)`;
+      const pCount = document.createElement("span");
+      pCount.textContent = `Página ${progress.currentPage ?? 0} de ${book.pages}`;
+      pHead.append(pLabel, pCount);
+
+      const track = document.createElement("div");
+      track.className = "reading-progress__track";
+      const fill = document.createElement("div");
+      fill.className = `reading-progress__fill${
+        progress.percentage === 100 ? " reading-progress__fill--done" : ""
+      }`;
+      fill.style.width = `${progress.percentage ?? 0}%`;
+      track.appendChild(fill);
+
+      const progressForm = document.createElement("form");
+      progressForm.className = "inline-action-form";
+      const pageInput = document.createElement("input");
+      pageInput.type = "number";
+      pageInput.min = "0";
+      pageInput.max = String(book.pages);
+      pageInput.className = "input";
+      pageInput.placeholder = "Página atual";
+      pageInput.value = String(progress.currentPage ?? 0);
+
+      const saveProgressBtn = document.createElement("button");
+      saveProgressBtn.type = "submit";
+      saveProgressBtn.className = "btn btn--secondary btn--sm";
+      saveProgressBtn.textContent = "Atualizar página";
+
+      progressForm.append(pageInput, saveProgressBtn);
+      progressForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        onUpdateProgress(book.id, pageInput.value);
+      });
+
+      progressPanel.append(pHead, track, progressForm);
+      wrapper.appendChild(progressPanel);
+    }
+
+    // Grade de Metadados
+    const grid = document.createElement("div");
+    grid.className = "details-grid";
+    const items = [
+      [
+        "Localização física",
+        book.isWishlist
+          ? "Lista de Desejos"
+          : book.shelfLocation || "Não definida",
+      ],
+      ["Ano", book.year ? String(book.year) : "Não informado"],
+      ["Páginas", book.pages ? `${book.pages} páginas` : "Não informado"],
+      ["ISBN", book.isbn || "Não informado"],
+      [
+        "Datas de leitura",
+        book.startedAt || book.finishedAt
+          ? `${book.startedAt ? formatDatePtBr(book.startedAt) : "?"} → ${
+              book.finishedAt ? formatDatePtBr(book.finishedAt) : "em andamento"
+            }`
+          : "Não registradas",
+      ],
+    ];
+
+    for (const [label, value] of items) {
+      const cell = document.createElement("div");
+      const labelEl = document.createElement("div");
+      labelEl.className = "details-item__label";
+      labelEl.textContent = label;
+      const valueEl = document.createElement("div");
+      valueEl.className = "details-item__value";
+      valueEl.textContent = value;
+      cell.append(labelEl, valueEl);
+      grid.appendChild(cell);
+    }
+    wrapper.appendChild(grid);
+
+    // Notas Pessoais
+    const notesBlock = document.createElement("div");
+    const notesTitle = document.createElement("div");
+    notesTitle.className = "details-item__label";
+    notesTitle.textContent = "Notas pessoais";
+    const notesText = document.createElement("p");
+    notesText.textContent = book.notes || "Nenhuma anotação registrada para este livro.";
+    notesBlock.append(notesTitle, notesText);
+    wrapper.appendChild(notesBlock);
+
+    // Citações Favoritas
+    const quotesSection = document.createElement("div");
+    quotesSection.className = "form-subsection";
+
+    const quotesTitle = document.createElement("div");
+    quotesTitle.className = "form-subsection__title";
+    quotesTitle.textContent = `Citações favoritas (${book.quotes.length})`;
+    quotesSection.appendChild(quotesTitle);
+
+    if (book.quotes.length > 0) {
+      const quoteList = document.createElement("div");
+      quoteList.className = "quote-list";
+
+      for (const quote of book.quotes) {
+        const item = document.createElement("div");
+        item.className = "quote-item";
+
+        const blockquote = document.createElement("blockquote");
+        blockquote.className = "quote-item__text";
+        blockquote.textContent = `"${quote.text}"`;
+
+        const quoteFooter = document.createElement("div");
+        quoteFooter.className = "quote-item__footer";
+
+        const pageSpan = document.createElement("span");
+        pageSpan.className = "book-card__meta";
+        pageSpan.textContent = quote.page ? `Página ${quote.page}` : "Sem página informada";
+        quoteFooter.appendChild(pageSpan);
+
+        if (typeof onDeleteQuote === "function") {
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "icon-btn icon-btn--danger";
+          delBtn.textContent = "Remover";
+          delBtn.addEventListener("click", () => onDeleteQuote(book.id, quote.id));
+          quoteFooter.appendChild(delBtn);
+        }
+
+        item.append(blockquote, quoteFooter);
+        quoteList.appendChild(item);
+      }
+      quotesSection.appendChild(quoteList);
+    } else {
+      const emptyQuote = document.createElement("p");
+      emptyQuote.className = "book-card__meta";
+      emptyQuote.textContent = "Salve abaixo trechos marcantes deste livro.";
+      quotesSection.appendChild(emptyQuote);
+    }
+
+    if (typeof onAddQuote === "function") {
+      const quoteForm = document.createElement("form");
+      quoteForm.className = "form-stack";
+      quoteForm.style.gap = "0.5rem";
+
+      const quoteTextarea = document.createElement("textarea");
+      quoteTextarea.className = "textarea";
+      quoteTextarea.style.minHeight = "64px";
+      quoteTextarea.placeholder = "Digite um trecho ou citação favorita...";
+      quoteTextarea.required = true;
+
+      const quoteActionRow = document.createElement("div");
+      quoteActionRow.className = "inline-action-form";
+
+      const quotePageInput = document.createElement("input");
+      quotePageInput.type = "number";
+      quotePageInput.min = "1";
+      if (book.pages) quotePageInput.max = String(book.pages);
+      quotePageInput.className = "input";
+      quotePageInput.placeholder = "Página (opcional)";
+
+      const addQuoteBtn = document.createElement("button");
+      addQuoteBtn.type = "submit";
+      addQuoteBtn.className = "btn btn--secondary btn--sm";
+      addQuoteBtn.textContent = "+ Salvar citação";
+
+      quoteActionRow.append(quotePageInput, addQuoteBtn);
+      quoteForm.append(quoteTextarea, quoteActionRow);
+
+      quoteForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        onAddQuote(book.id, {
+          text: quoteTextarea.value,
+          page: quotePageInput.value,
+        });
+      });
+
+      quotesSection.appendChild(quoteForm);
+    }
+
+    wrapper.appendChild(quotesSection);
+
+    // Rodapé do Modal
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "btn btn--ghost";
+    closeBtn.textContent = "Fechar";
+    closeBtn.addEventListener("click", () => this.close());
+
+    const editBtn = document.createElement("button");
+    editBtn.type = "button";
+    editBtn.className = "btn btn--primary";
+    editBtn.textContent = "Editar livro";
+    editBtn.addEventListener("click", () => onEdit(book.id));
+
+    actions.append(closeBtn, editBtn);
+    wrapper.appendChild(actions);
+    this.bodyEl.appendChild(wrapper);
+  }
+
+  /* ------------------------------------------------------------------------
+     Modais: Categoria, Meta Anual e Confirmação
+     ------------------------------------------------------------------------ */
+
+  openCategoryForm({ category = null, onSubmit }) {
+    const isEditing = Boolean(category);
+    this.#open(isEditing ? "Renomear categoria" : "Nova categoria");
+
+    const form = document.createElement("form");
+    form.className = "form-stack";
+
+    const nameField = this.#createInputField(
+      "Nome da categoria *",
+      "name",
+      "text",
+      category?.name || "",
+      true
+    );
+
+    const colorField = document.createElement("div");
+    colorField.className = "form-field";
+    const colorLabel = document.createElement("label");
+    colorLabel.className = "form-label";
+    colorLabel.htmlFor = "field-color";
+    colorLabel.textContent = "Cor da etiqueta";
+
+    const colorInput = document.createElement("input");
+    colorInput.id = "field-color";
+    colorInput.name = "color";
+    colorInput.type = "color";
+    colorInput.className = "color-input";
+    colorInput.value = category?.color || DEFAULT_CATEGORY_COLOR;
+
+    colorField.append(colorLabel, colorInput);
+
+    const actions = this.#createFormActions(isEditing ? "Salvar categoria" : "Criar categoria");
+
+    form.append(nameField, colorField, actions);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const formData = new FormData(form);
+      onSubmit({
+        name: formData.get("name"),
+        color: formData.get("color"),
+      });
+    });
+
+    this.bodyEl.appendChild(form);
+  }
+
+  openGoalForm({ currentGoal, year, onSubmit }) {
+    this.#open(`Meta de leitura ${year}`);
+
+    const form = document.createElement("form");
+    form.className = "form-stack";
+
+    const goalField = this.#createInputField(
+      `Quantos livros você pretende ler em ${year}?`,
+      "annualGoal",
+      "number",
+      currentGoal,
+      true
+    );
+    const input = goalField.querySelector("input");
+    input.min = "1";
+    input.max = "1000";
+
+    const actions = this.#createFormActions("Salvar meta");
+    form.append(goalField, actions);
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const formData = new FormData(form);
+      onSubmit(formData.get("annualGoal"));
+    });
+
+    this.bodyEl.appendChild(form);
+  }
+
+  openConfirmDialog({ title, message, confirmLabel = "Confirmar", onConfirm }) {
+    this.#open(title);
+
+    const wrapper = document.createElement("div");
+    wrapper.className = "form-stack";
+
+    const paragraph = document.createElement("p");
+    paragraph.textContent = message;
+
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn btn--ghost";
+    cancelBtn.textContent = "Cancelar";
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const confirmBtn = document.createElement("button");
+    confirmBtn.type = "button";
+    confirmBtn.className = "btn btn--danger";
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.addEventListener("click", () => {
+      onConfirm();
+      this.close();
+    });
+
+    actions.append(cancelBtn, confirmBtn);
+    wrapper.append(paragraph, actions);
+    this.bodyEl.appendChild(wrapper);
+  }
+
+  /* ------------------------------------------------------------------------
+     Auxiliares Internos
+     ------------------------------------------------------------------------ */
+
+  #open(title) {
+    this.#runCleanup();
+    this.titleEl.textContent = title;
+    this.bodyEl.replaceChildren();
+    this.backdrop.hidden = false;
+  }
+
+  #runCleanup() {
+    if (typeof this.onCloseCleanup === "function") {
+      const fn = this.onCloseCleanup;
+      this.onCloseCleanup = null;
+      try {
+        fn();
+      } catch {
+        // Ignora erro na rotina de limpeza
+      }
+    }
+  }
+
+  #bindGlobalCloseEvents() {
+    this.closeBtn.addEventListener("click", () => this.close());
+    this.backdrop.addEventListener("click", (event) => {
+      if (event.target === this.backdrop) {
+        this.close();
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !this.backdrop.hidden) {
+        this.close();
+      }
+    });
+  }
+
+  #renderCoverPreview(container, coverUrl, title) {
+    container.replaceChildren();
+
+    const createPlaceholder = () => {
+      const box = document.createElement("div");
+      box.className = "book-cover__placeholder";
+      box.style.setProperty("--cover-accent", DEFAULT_CATEGORY_COLOR);
+      const initials = document.createElement("span");
+      initials.className = "book-cover__initials";
+      const words = String(title || "MB")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      initials.textContent =
+        words.length >= 2
+          ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+          : (words[0] || "MB").slice(0, 2).toUpperCase();
+      box.appendChild(initials);
+      return box;
+    };
+
+    if (!coverUrl) {
+      container.appendChild(createPlaceholder());
+      return;
+    }
+
+    const img = document.createElement("img");
+    img.className = "book-cover__img";
+    img.src = coverUrl;
+    img.alt = title ? `Prévia da capa de ${title}` : "Prévia da capa";
+    img.addEventListener(
+      "error",
+      () => {
+        container.replaceChildren(createPlaceholder());
+      },
+      { once: true }
+    );
+    container.appendChild(img);
+  }
+
+  #createRatingPicker(initialValue) {
+    let selected = initialValue || null;
+
+    const field = document.createElement("div");
+    field.className = "form-field";
+
+    const label = document.createElement("span");
+    label.className = "form-label";
+    label.textContent = "Avaliação (1 a 5 estrelas)";
+
+    const picker = document.createElement("div");
+    picker.className = "rating-picker";
+
+    const starButtons = [];
+    const renderStars = () => {
+      starButtons.forEach((btn, idx) => {
+        const starVal = idx + 1;
+        const active = selected !== null && starVal <= selected;
+        btn.classList.toggle("is-filled", active);
+        btn.textContent = active ? "★" : "☆";
+        btn.setAttribute("aria-pressed", String(selected === starVal));
+      });
+    };
+
+    for (let i = 1; i <= 5; i += 1) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "rating-picker__btn";
+      btn.setAttribute("aria-label", `${i} ${i === 1 ? "estrela" : "estrelas"}`);
+      btn.addEventListener("click", () => {
+        selected = selected === i ? null : i;
+        renderStars();
+      });
+      starButtons.push(btn);
+      picker.appendChild(btn);
+    }
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "btn btn--ghost btn--sm";
+    clearBtn.textContent = "Sem nota";
+    clearBtn.addEventListener("click", () => {
+      selected = null;
+      renderStars();
+    });
+    picker.appendChild(clearBtn);
+
+    renderStars();
+    field.append(label, picker);
+
+    return {
+      element: field,
+      getValue: () => selected,
+    };
+  }
+
+  #createInputField(labelText, name, type, value, required = false) {
+    const field = document.createElement("div");
+    field.className = "form-field";
+
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.htmlFor = `field-${name}`;
+    label.textContent = labelText;
+
+    const input = document.createElement("input");
+    input.id = `field-${name}`;
+    input.name = name;
+    input.type = type;
+    input.className = "input";
+    input.value = value ?? "";
+    input.required = required;
+
+    field.append(label, input);
+    return field;
+  }
+
+  #createTextareaField(labelText, name, value) {
+    const field = document.createElement("div");
+    field.className = "form-field";
+
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.htmlFor = `field-${name}`;
+    label.textContent = labelText;
+
+    const textarea = document.createElement("textarea");
+    textarea.id = `field-${name}`;
+    textarea.name = name;
+    textarea.className = "textarea";
+    textarea.value = value || "";
+
+    field.append(label, textarea);
+    return field;
+  }
+
+  #createCategorySelect(categories, selectedId) {
+    const field = document.createElement("div");
+    field.className = "form-field";
+
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.htmlFor = "field-categoryId";
+    label.textContent = "Categoria";
+
+    const select = document.createElement("select");
+    select.id = "field-categoryId";
+    select.name = "categoryId";
+    select.className = "input";
+
+    const noneOption = document.createElement("option");
+    noneOption.value = "";
+    noneOption.textContent = "Sem categoria";
+    select.appendChild(noneOption);
+
+    for (const category of categories) {
+      const option = document.createElement("option");
+      option.value = category.id;
+      option.textContent = category.name;
+      option.selected = category.id === selectedId;
+      select.appendChild(option);
+    }
+
+    field.append(label, select);
+    return field;
+  }
+
+  #createStatusSelect(selectedStatus) {
+    const field = document.createElement("div");
+    field.className = "form-field";
+
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.htmlFor = "field-status";
+    label.textContent = "Status de leitura";
+
+    const select = document.createElement("select");
+    select.id = "field-status";
+    select.name = "status";
+    select.className = "input";
+
+    for (const [statusValue, statusLabel] of Object.entries(READING_STATUS_LABELS)) {
+      const option = document.createElement("option");
+      option.value = statusValue;
+      option.textContent = statusLabel;
+      option.selected = statusValue === selectedStatus;
+      select.appendChild(option);
+    }
+
+    field.append(label, select);
+    return field;
+  }
+
+  #createFormActions(submitLabel) {
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "btn btn--ghost";
+    cancelBtn.textContent = "Cancelar";
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const submitBtn = document.createElement("button");
+    submitBtn.type = "submit";
+    submitBtn.className = "btn btn--primary";
+    submitBtn.textContent = submitLabel;
+
+    actions.append(cancelBtn, submitBtn);
+    return actions;
+  }
+}
