@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Design Tokens — Paleta editorial, tipografia, espaçamento, elevação e Dark Mode
+   Design Tokens — Paleta editorial, tipografia, Dark Mode e Temas Comemorativos
    ========================================================================== */
 
 :root {
@@ -115,4 +115,272 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
   --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
   --shadow-lg: 0 20px 44px rgba(0, 0, 0, 0.65);
+}
+
+/* ==========================================================================
+   Temas Sazonais e Comemorativos (Aplicados globalmente para todos)
+   ========================================================================== */
+
+/* 1. Natal */
+:root[data-seasonal="natal"] {
+  --color-bg-page: #f8faf8;
+  --color-bg-sidebar: #eef4ef;
+  --color-bg-subtle: #e2ece4;
+  --color-accent-primary: #1b5e3a;
+  --color-accent-primary-hover: #14472c;
+  --color-accent-warm: #c62828;
+  --color-accent-warm-bg: #fdeaea;
+  --color-border: #d5e2d7;
+  --color-border-strong: #b8ccb9;
+}
+:root[data-theme="dark"][data-seasonal="natal"] {
+  --color-bg-page: #101713;
+  --color-bg-surface: #17221c;
+  --color-bg-sidebar: #131c17;
+  --color-bg-subtle: #203027;
+  --color-accent-primary: #4caf78;
+  --color-accent-primary-hover: #66c28e;
+  --color-accent-warm: #ef5350;
+  --color-accent-warm-bg: #2f1919;
+  --color-border: #26382d;
+  --color-border-strong: #375041;
+}
+
+/* 2. Halloween */
+:root[data-seasonal="halloween"] {
+  --color-bg-page: #fbf7f4;
+  --color-bg-sidebar: #f3ebe4;
+  --color-bg-subtle: #e9ddd3;
+  --color-accent-primary: #c84b11;
+  --color-accent-primary-hover: #a33b0b;
+  --color-accent-warm: #6b3fa0;
+  --color-accent-warm-bg: #f3ecfa;
+  --color-border: #e2d3c6;
+  --color-border-strong: #ccb7a5;
+}
+:root[data-theme="dark"][data-seasonal="halloween"] {
+  --color-bg-page: #141019;
+  --color-bg-surface: #1e1826;
+  --color-bg-sidebar: #18131f;
+  --color-bg-subtle: #292135;
+  --color-accent-primary: #f27427;
+  --color-accent-primary-hover: #ff8c47;
+  --color-accent-warm: #a779e9;
+  --color-accent-warm-bg: #291e3a;
+  --color-border: #332942;
+  --color-border-strong: #483a5c;
+}
+
+/* 3. Dia das Mães */
+:root[data-seasonal="dia-das-maes"] {
+  --color-bg-page: #fdf7f9;
+  --color-bg-sidebar: #f7ebef;
+  --color-bg-subtle: #f0dce3;
+  --color-accent-primary: #b83b66;
+  --color-accent-primary-hover: #972c51;
+  --color-accent-warm: #c96a4b;
+  --color-accent-warm-bg: #fcefe9;
+  --color-border: #ead4dc;
+  --color-border-strong: #d8b8c4;
+}
+:root[data-theme="dark"][data-seasonal="dia-das-maes"] {
+  --color-bg-page: #1a1216;
+  --color-bg-surface: #251a20;
+  --color-bg-sidebar: #1f151a;
+  --color-bg-subtle: #33232c;
+  --color-accent-primary: #e8749b;
+  --color-accent-primary-hover: #f28eb0;
+  --color-accent-warm: #e68d70;
+  --color-accent-warm-bg: #33201b;
+  --color-border: #3d2933;
+  --color-border-strong: #543947;
+}
+
+/* 4. Dia dos Pais */
+:root[data-seasonal="dia-dos-pais"] {
+  --color-bg-page: #f5f7fa;
+  --color-bg-sidebar: #eaeff5;
+  --color-bg-subtle: #dde4ee;
+  --color-accent-primary: #1e3a5f;
+  --color-accent-primary-hover: #152a45;
+  --color-accent-warm: #a66332;
+  --color-accent-warm-bg: #f9efe7;
+  --color-border: #d4dde8;
+  --color-border-strong: #bac7d6;
+}
+:root[data-theme="dark"][data-seasonal="dia-dos-pais"] {
+  --color-bg-page: #11151c;
+  --color-bg-surface: #19202b;
+  --color-bg-sidebar: #141a23;
+  --color-bg-subtle: #232c3b;
+  --color-accent-primary: #6395d4;
+  --color-accent-primary-hover: #7ea9e0;
+  --color-accent-warm: #d48c55;
+  --color-accent-warm-bg: #302218;
+  --color-border: #283344;
+  --color-border-strong: #39485e;
+}
+
+/* 5. Dia Mundial do Livro */
+:root[data-seasonal="dia-do-livro"] {
+  --color-bg-page: #faf7f0;
+  --color-bg-sidebar: #f2ece0;
+  --color-bg-subtle: #e7decb;
+  --color-accent-primary: #274c77;
+  --color-accent-primary-hover: #1d395a;
+  --color-accent-warm: #c98a2c;
+  --color-accent-warm-bg: #fcf3e3;
+  --color-border: #dfd5c0;
+  --color-border-strong: #c9bca2;
+}
+:root[data-theme="dark"][data-seasonal="dia-do-livro"] {
+  --color-bg-page: #13151a;
+  --color-bg-surface: #1c2028;
+  --color-bg-sidebar: #171a21;
+  --color-bg-subtle: #252b36;
+  --color-accent-primary: #6a9fd8;
+  --color-accent-primary-hover: #85b3e3;
+  --color-accent-warm: #e6ac4c;
+  --color-accent-warm-bg: #332817;
+  --color-border: #2c3340;
+  --color-border-strong: #3e4759;
+}
+
+/* 6. Ano Novo */
+:root[data-seasonal="ano-novo"] {
+  --color-bg-page: #f9f8f4;
+  --color-bg-sidebar: #f1eee4;
+  --color-bg-subtle: #e6e1d1;
+  --color-accent-primary: #22304a;
+  --color-accent-primary-hover: #172133;
+  --color-accent-warm: #b5891e;
+  --color-accent-warm-bg: #fbf4e1;
+  --color-border: #dfd9c5;
+  --color-border-strong: #c7bfa6;
+}
+:root[data-theme="dark"][data-seasonal="ano-novo"] {
+  --color-bg-page: #111318;
+  --color-bg-surface: #1a1d26;
+  --color-bg-sidebar: #14171f;
+  --color-bg-subtle: #242834;
+  --color-accent-primary: #e0b94b;
+  --color-accent-primary-hover: #edd06f;
+  --color-accent-warm: #6d95d6;
+  --color-accent-warm-bg: #1c2433;
+  --color-border: #2a2f3d;
+  --color-border-strong: #3c4356;
+}
+
+/* 7. Páscoa */
+:root[data-seasonal="pascoa"] {
+  --color-bg-page: #faf7fc;
+  --color-bg-sidebar: #f2ecf7;
+  --color-bg-subtle: #e7ddf0;
+  --color-accent-primary: #6d597a;
+  --color-accent-primary-hover: #564561;
+  --color-accent-warm: #588157;
+  --color-accent-warm-bg: #ebf4eb;
+  --color-border: #dfd3ea;
+  --color-border-strong: #c8b6d9;
+}
+:root[data-theme="dark"][data-seasonal="pascoa"] {
+  --color-bg-page: #16131a;
+  --color-bg-surface: #211c26;
+  --color-bg-sidebar: #1b1720;
+  --color-bg-subtle: #2c2533;
+  --color-accent-primary: #b296c7;
+  --color-accent-primary-hover: #c5add9;
+  --color-accent-warm: #84b583;
+  --color-accent-warm-bg: #1e2d1e;
+  --color-border: #342c3d;
+  --color-border-strong: #493e54;
+}
+
+/* 8. Outubro Rosa */
+:root[data-seasonal="outubro-rosa"] {
+  --color-bg-page: #fdf6f9;
+  --color-bg-sidebar: #f8e8ef;
+  --color-bg-subtle: #f2d7e3;
+  --color-accent-primary: #c93b76;
+  --color-accent-primary-hover: #a62b5e;
+  --color-accent-warm: #d96b96;
+  --color-accent-warm-bg: #fcecf3;
+  --color-border: #eccfd9;
+  --color-border-strong: #dab3c3;
+}
+:root[data-theme="dark"][data-seasonal="outubro-rosa"] {
+  --color-bg-page: #1a1116;
+  --color-bg-surface: #261920;
+  --color-bg-sidebar: #1f141a;
+  --color-bg-subtle: #34222c;
+  --color-accent-primary: #f06ea3;
+  --color-accent-primary-hover: #f78cb8;
+  --color-accent-warm: #e68cb0;
+  --color-accent-warm-bg: #331d27;
+  --color-border: #3e2833;
+  --color-border-strong: #563847;
+}
+
+/* 9. Novembro Azul */
+:root[data-seasonal="novembro-azul"] {
+  --color-bg-page: #f4f8fc;
+  --color-bg-sidebar: #e7f0f9;
+  --color-bg-subtle: #d7e5f4;
+  --color-accent-primary: #1d5fa7;
+  --color-accent-primary-hover: #154982;
+  --color-accent-warm: #2e8bc0;
+  --color-accent-warm-bg: #e6f4fb;
+  --color-border: #cdddf0;
+  --color-border-strong: #b2cae6;
+}
+:root[data-theme="dark"][data-seasonal="novembro-azul"] {
+  --color-bg-page: #10161e;
+  --color-bg-surface: #18212d;
+  --color-bg-sidebar: #131b25;
+  --color-bg-subtle: #212e3f;
+  --color-accent-primary: #5ea2eb;
+  --color-accent-primary-hover: #7cb5f2;
+  --color-accent-warm: #62b6e6;
+  --color-accent-warm-bg: #192b38;
+  --color-border: #263547;
+  --color-border-strong: #364b63;
+}
+
+/* 10. Festas Juninas & Cultura */
+:root[data-seasonal="festas-juninas"] {
+  --color-bg-page: #fdf9f2;
+  --color-bg-sidebar: #f6ede0;
+  --color-bg-subtle: #ede0cb;
+  --color-accent-primary: #c84b31;
+  --color-accent-primary-hover: #a33922;
+  --color-accent-warm: #d48c1c;
+  --color-accent-warm-bg: #fcf3e1;
+  --color-border: #e4d4bc;
+  --color-border-strong: #cfb999;
+}
+:root[data-theme="dark"][data-seasonal="festas-juninas"] {
+  --color-bg-page: #181410;
+  --color-bg-surface: #231d17;
+  --color-bg-sidebar: #1c1712;
+  --color-bg-subtle: #2f261e;
+  --color-accent-primary: #eb6d52;
+  --color-accent-primary-hover: #f58871;
+  --color-accent-warm: #ebb042;
+  --color-accent-warm-bg: #332714;
+  --color-border: #382e24;
+  --color-border-strong: #4f4133;
+}
+
+/* 11. Tema Personalizado definido pelo Admin (Light mode; Dark mode preserva legibilidade) */
+:root:not([data-theme="dark"])[data-seasonal="custom"] {
+  --color-accent-primary: var(--custom-accent-primary, #2f5249);
+  --color-accent-primary-hover: var(--custom-accent-primary, #244039);
+  --color-accent-warm: var(--custom-accent-warm, #b85d3b);
+  --color-bg-page: var(--custom-bg-page, #faf7f2);
+  --color-bg-sidebar: var(--custom-bg-sidebar, #f3ede3);
+}
+:root[data-theme="dark"][data-seasonal="custom"] {
+  --color-accent-primary: var(--custom-accent-primary, #5ea08e);
+  --color-accent-primary-hover: var(--custom-accent-primary, #73b5a3);
+  --color-accent-warm: var(--custom-accent-warm, #e0825d);
 }

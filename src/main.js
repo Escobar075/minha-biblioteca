@@ -11,6 +11,7 @@ import { BookLookupService } from "./services/BookLookupService.js";
 import { CoverUploadService } from "./services/CoverUploadService.js";
 import { LibraryService } from "./services/LibraryService.js";
 import { ShareService } from "./services/ShareService.js";
+import { SiteConfigService } from "./services/SiteConfigService.js";
 import { isEncryptedBackup } from "./utils/CryptoBackup.js";
 import { AdminView } from "./ui/AdminView.js";
 import { AuthView } from "./ui/AuthView.js";
@@ -40,6 +41,9 @@ class LibraryApp {
   constructor(localRepository) {
     this.authService = new AuthService({
       defaultConfig: SUPABASE_PUBLIC_CONFIG,
+    });
+    this.siteConfigService = new SiteConfigService({
+      authService: this.authService,
     });
     this.localRepository = localRepository;
     this.repository = new CloudSyncRepository(this.localRepository, {
@@ -95,6 +99,8 @@ class LibraryApp {
       btnDrawerClose: document.getElementById("btn-drawer-close"),
       accountCard: document.getElementById("btn-account-card"),
       btnAdminPanel: document.getElementById("btn-admin-panel"),
+      adminPageRoot: document.getElementById("admin-page-root"),
+      catalogViewRoot: document.getElementById("catalog-view-root"),
       accountAvatar: document.getElementById("account-avatar"),
       accountName: document.getElementById("account-name"),
       accountSubtitle: document.getElementById("account-subtitle"),
@@ -131,7 +137,9 @@ class LibraryApp {
     };
 
     this.publicProfileView = new PublicProfileView(this.elements.publicProfileRoot);
-    this.themeManager = new ThemeManager(this.repository, this.elements.btnThemeToggle);
+    this.themeManager = new ThemeManager(this.repository, this.elements.btnThemeToggle, {
+      siteConfigService: this.siteConfigService,
+    });
     this.drawer = new DrawerManager({
       sidebar: this.elements.sidebar,
       backdrop: this.elements.drawerBackdrop,
@@ -142,11 +150,14 @@ class LibraryApp {
     this.adminView = new AdminView(
       {
         adminButton: this.elements.btnAdminPanel,
+        adminPageRoot: this.elements.adminPageRoot,
+        catalogRoot: this.elements.catalogViewRoot,
       },
       {
         authService: this.authService,
         cloudRepository: this.repository,
         localRepository: this.localRepository,
+        siteConfigService: this.siteConfigService,
         modalManager: this.modal,
         onRemoteSnapshotApplied: (snapshot) => {
           this.repository.runWithoutRemotePush(() => {
@@ -174,9 +185,11 @@ class LibraryApp {
         localRepository: this.localRepository,
         libraryService: this.service,
         shareService: this.shareService,
+        siteConfigService: this.siteConfigService,
         modalManager: this.modal,
         onOpenAdminModal: () => {
-          void this.adminView.openAdminModal();
+          this.modal.close();
+          void this.adminView.openAdminPage("visual");
         },
         onAuthenticatedSync: async ({ mergeGuestData }) => {
           const result = await this.repository.syncNow({
@@ -265,8 +278,10 @@ class LibraryApp {
   }
 
   async init() {
+    this.siteConfigService.applyToDocument();
     this.themeManager.init();
     this.pwaManager.init();
+    void this.siteConfigService.loadFromRemote();
 
     // Verifica se a URL abriu uma Estante ou Lista de Desejos compartilhada (somente leitura)
     const shareParams = this.shareService.parseShareParamsFromUrl();
@@ -408,7 +423,7 @@ class LibraryApp {
     if (params.get("action") === "new") {
       this.#openNewBookModal();
     } else if (params.get("action") === "admin" && this.authService.isAdmin()) {
-      void this.adminView.openAdminModal();
+      void this.adminView.openAdminPage("visual");
     }
   }
 
@@ -727,6 +742,9 @@ class LibraryApp {
   }
 
   #selectCategory(categoryId) {
+    if (this.adminView.isPageOpen) {
+      this.adminView.closeAdminPage();
+    }
     this.uiState.activeCategoryId = categoryId;
     this.uiState.activeSeries = "";
     this.#resetPagination();

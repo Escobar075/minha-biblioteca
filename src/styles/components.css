@@ -1794,3 +1794,189 @@
   background-color: var(--color-bg-page);
   border: 1px solid var(--color-border);
 }
+
+/* Faixa Comemorativa Global & Decorações Sutis */
+.seasonal-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5);
+  margin-bottom: var(--space-5);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    135deg,
+    var(--color-accent-primary),
+    var(--color-accent-warm)
+  );
+  color: #ffffff;
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  overflow: hidden;
+}
+
+.seasonal-banner--notice {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-accent-warm);
+}
+
+.seasonal-banner__content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: 0.92rem;
+  font-weight: 600;
+  z-index: 1;
+}
+
+.seasonal-banner__icon {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.seasonal-banner__link {
+  color: inherit;
+  text-decoration: underline;
+  font-weight: 700;
+}
+
+.seasonal-banner__notice {
+  font-size: 0.84rem;
+  opacity: 0.92;
+}
+
+:root[data-decorations="on"][data-seasonal="natal"] .seasonal-banner::after {
+  content: "❄ ❄";
+  font-size: 1.1rem;
+  opacity: 0.55;
+  letter-spacing: 0.35em;
+}
+
+:root[data-decorations="on"][data-seasonal="halloween"] .seasonal-banner::after {
+  content: "🦇 🕸️";
+  font-size: 1.1rem;
+  opacity: 0.65;
+  letter-spacing: 0.3em;
+}
+
+:root[data-decorations="on"][data-seasonal="dia-das-maes"] .seasonal-banner::after {
+  content: "🌸 🌸";
+  font-size: 1.1rem;
+  opacity: 0.65;
+  letter-spacing: 0.3em;
+}
+
+:root[data-decorations="on"][data-seasonal="ano-novo"] .seasonal-banner::after {
+  content: "✨ ✨";
+  font-size: 1.1rem;
+  opacity: 0.7;
+  letter-spacing: 0.35em;
+}
+
+/* Página Completa de Configuração Administrativa */
+.admin-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.admin-page__header {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.admin-page__tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  box-shadow: var(--shadow-sm);
+}
+
+.admin-page__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.admin-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background-color: var(--color-accent-warm-bg);
+  border: 1px solid var(--color-accent-warm);
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.theme-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+}
+
+.theme-preset-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: var(--color-bg-surface);
+  text-align: left;
+  transition: border-color var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.theme-preset-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.theme-preset-card.is-selected {
+  border: 2px solid var(--color-accent-primary);
+  box-shadow: var(--shadow-md);
+}
+
+.theme-preset-card__top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.theme-preset-card__icon {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+.theme-preset-card__swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.theme-preset-card__dot {
+  width: 14px;
+  height: 14px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+
+.theme-preset-card__name {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.theme-preset-card__desc {
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  line-height: 1.35;
+}

@@ -1,15 +1,13 @@
 /**
  * Gerenciador de tema visual (Light / Dark Mode) com detecção de preferência
- * do sistema, persistência via repositório e atualização do theme-color do PWA.
+ * do sistema, padrão global definido pelo administrador, persistência via repositório
+ * e atualização dinâmica do theme-color do PWA.
  */
 export class ThemeManager {
-  /**
-   * @param {import("../repositories/StorageRepository.js").StorageRepository} repository
-   * @param {HTMLButtonElement | null} toggleButton
-   */
-  constructor(repository, toggleButton) {
+  constructor(repository, toggleButton, { siteConfigService = null } = {}) {
     this.repository = repository;
     this.toggleButton = toggleButton;
+    this.siteConfig = siteConfigService;
     this.themeColorMeta = document.querySelector('meta[name="theme-color"]');
     this.mediaQuery =
       typeof window.matchMedia === "function"
@@ -18,8 +16,7 @@ export class ThemeManager {
   }
 
   init() {
-    const savedTheme = this.repository.loadSettings().theme;
-    const initialTheme = savedTheme || (this.mediaQuery?.matches ? "dark" : "light");
+    const initialTheme = this.#resolvePreferredTheme();
     this.#applyTheme(initialTheme);
 
     if (this.toggleButton) {
@@ -27,9 +24,19 @@ export class ThemeManager {
     }
 
     if (this.mediaQuery && typeof this.mediaQuery.addEventListener === "function") {
-      this.mediaQuery.addEventListener("change", (event) => {
+      this.mediaQuery.addEventListener("change", () => {
         if (!this.repository.loadSettings().theme) {
-          this.#applyTheme(event.matches ? "dark" : "light");
+          this.#applyTheme(this.#resolvePreferredTheme());
+        }
+      });
+    }
+
+    if (this.siteConfig) {
+      this.siteConfig.onChange(() => {
+        if (!this.repository.loadSettings().theme) {
+          this.#applyTheme(this.#resolvePreferredTheme());
+        } else {
+          this.#syncMetaThemeColor();
         }
       });
     }
@@ -47,13 +54,24 @@ export class ThemeManager {
     return nextTheme;
   }
 
+  #resolvePreferredTheme() {
+    const userSaved = this.repository.loadSettings().theme;
+    if (userSaved === "dark" || userSaved === "light") {
+      return userSaved;
+    }
+
+    const globalScheme = this.siteConfig?.getConfig()?.defaultColorScheme;
+    if (globalScheme === "dark" || globalScheme === "light") {
+      return globalScheme;
+    }
+
+    return this.mediaQuery?.matches ? "dark" : "light";
+  }
+
   #applyTheme(theme) {
     const isDark = theme === "dark";
     document.documentElement.dataset.theme = isDark ? "dark" : "light";
-
-    if (this.themeColorMeta) {
-      this.themeColorMeta.setAttribute("content", isDark ? "#151412" : "#2f5249");
-    }
+    this.#syncMetaThemeColor();
 
     if (this.toggleButton) {
       this.toggleButton.textContent = isDark ? "☀ Tema claro" : "☾ Tema escuro";
@@ -63,5 +81,16 @@ export class ThemeManager {
         isDark ? "Mudar para tema claro" : "Mudar para tema escuro"
       );
     }
+  }
+
+  #syncMetaThemeColor() {
+    if (!this.themeColorMeta) {
+      return;
+    }
+    const computedBg = getComputedStyle(document.documentElement)
+      .getPropertyValue("--color-accent-primary")
+      .trim();
+    const isDark = this.getCurrentTheme() === "dark";
+    this.themeColorMeta.setAttribute("content", isDark ? "#151412" : computedBg || "#2f5249");
   }
 }

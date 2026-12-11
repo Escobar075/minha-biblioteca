@@ -13,6 +13,7 @@ export class AuthView {
     this.local = deps.localRepository || null;
     this.library = deps.libraryService;
     this.share = deps.shareService;
+    this.siteConfig = deps.siteConfigService || null;
     this.modal = deps.modalManager;
     this.onOpenAdminModal = deps.onOpenAdminModal || null;
     this.onAuthenticatedSync = deps.onAuthenticatedSync;
@@ -157,9 +158,10 @@ export class AuthView {
     tabsBar.className = "auth-tabs";
     tabsBar.setAttribute("role", "tablist");
 
+    const allowSignups = this.siteConfig ? this.siteConfig.getConfig().allowSignups !== false : true;
     const tabDefs = [
       ["login", "Entrar"],
-      ["signup", "Criar conta"],
+      ...(allowSignups ? [["signup", "Criar conta"]] : []),
       ["magic", "Link mágico"],
       ["recover", "Recuperar senha"],
     ];

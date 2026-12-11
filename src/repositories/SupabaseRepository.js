@@ -214,6 +214,31 @@ using (
   and auth.uid()::text = (storage.foldername(name))[1]
 );
 
+-- 5. Configuração Visual e Global do Site (leitura pública, edição apenas Admin)
+create table if not exists public.site_settings (
+  id text primary key default 'global',
+  config jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.site_settings enable row level security;
+
+drop policy if exists "Leitura publica das configuracoes do site" on public.site_settings;
+create policy "Leitura publica das configuracoes do site"
+on public.site_settings
+for select
+using (true);
+
+drop policy if exists "Apenas admin edita configuracoes do site" on public.site_settings;
+create policy "Apenas admin edita configuracoes do site"
+on public.site_settings
+for all
+using (public.check_is_admin() = true)
+with check (
+  public.check_is_admin() = true
+  and pg_column_size(config) < 32768
+);
+
 -- ==========================================================================
 -- PASSO ÚNICO PARA PROMOVER SUA CONTA A ADMINISTRADOR (rode após criar conta):
 -- insert into public.library_profiles (user_id, is_admin)
@@ -506,6 +531,44 @@ using (
     }
 
     throw new Error("Não foi possível carregar a estante compartilhada.");
+  }
+
+  async fetchGlobalSiteSettings() {
+    this.#assertBaseConfig();
+    const url = `${this.projectUrl}/rest/v1/site_settings?id=eq.global&select=config,updated_at&limit=1`;
+    const response = await this.fetch(url, {
+      method: "GET",
+      headers: {
+        apikey: this.anonKey,
+        Authorization: `Bearer ${this.anonKey}`,
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const rows = await response.json();
+    if (!Array.isArray(rows) || !rows[0]?.config) {
+      return null;
+    }
+
+    return {
+      ...rows[0].config,
+      updatedAt: rows[0].updated_at || rows[0].config.updatedAt || null,
+    };
+  }
+
+  async saveGlobalSiteSettings(configPayload) {
+    const { token } = await this.#requireAuthContext();
+    const row = {
+      id: "global",
+      config: configPayload || {},
+      updated_at: new Date().toISOString(),
+    };
+    await this.#upsertRows(token, "site_settings", [row], "id");
+    return row.config;
   }
 
   async uploadCoverImage(blob, { bookId = "cover", extension = "jpg" } = {}) {

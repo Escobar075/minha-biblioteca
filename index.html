@@ -38,10 +38,10 @@
     <aside id="app-sidebar" class="sidebar" aria-label="Navegação de categorias e conta">
       <div class="sidebar__brand-row">
         <div class="brand">
-          <div class="brand__mark" aria-hidden="true">MB</div>
+          <div id="brand-mark-text" class="brand__mark" aria-hidden="true">MB</div>
           <div>
-            <h1 class="brand__title">Minha Biblioteca</h1>
-            <p class="brand__subtitle">Acervo Pessoal</p>
+            <h1 id="brand-title-text" class="brand__title">Minha Biblioteca</h1>
+            <p id="brand-subtitle-text" class="brand__subtitle">Acervo Pessoal</p>
           </div>
         </div>
         <button
@@ -129,6 +129,11 @@
     </aside>
 
     <main class="main-content">
+      <div id="seasonal-global-banner" class="seasonal-banner" role="region" aria-label="Aviso comemorativo" hidden></div>
+
+      <section id="admin-page-root" aria-label="Página de Configurações do Site" hidden></section>
+
+      <div id="catalog-view-root">
       <header class="topbar">
         <div class="topbar__leading">
           <button
@@ -243,6 +248,7 @@
 
       <section id="series-container" class="series-region" aria-live="polite" hidden></section>
       <section id="books-container" class="books-region" aria-live="polite"></section>
+      </div>
     </main>
   </div>
 
