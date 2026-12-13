@@ -32,6 +32,7 @@ export class AdminView {
     this.healthCheckResults = null;
     this.healthCheckRunning = false;
     this.healthCheckCheckedAt = null;
+    this.previewingEventTitle = null;
   }
 
   init() {
@@ -85,6 +86,7 @@ export class AdminView {
     if (this.siteConfig.isPreviewing()) {
       this.siteConfig.clearPreview();
     }
+    this.previewingEventTitle = null;
     this.isPageOpen = false;
     if (this.elements.adminPageRoot) {
       this.elements.adminPageRoot.hidden = true;
@@ -144,13 +146,15 @@ export class AdminView {
       previewBar.className = "admin-preview-bar";
 
       const previewText = document.createElement("span");
-      previewText.textContent =
-        "Modo de pré-visualização ativo: apenas você vê este visual agora. Clique em 'Publicar para todos' para aplicar no site.";
+      previewText.textContent = this.previewingEventTitle
+        ? `Pré-visualizando evento agendado "${this.previewingEventTitle}" (apenas na sua tela; seu Tema Base permanece intacto).`
+        : "Modo de pré-visualização ativo: apenas você vê este visual agora. Clique em 'Publicar para todos' para aplicar no site.";
 
       const previewActions = document.createElement("div");
       previewActions.className = "sync-action-bar";
 
       const discardBtn = this.#createBtn("Descartar prévia", "btn btn--ghost btn--sm", () => {
+        this.previewingEventTitle = null;
         this.draftConfig = this.siteConfig.clearPreview();
         this.#renderPage();
         this.modal.showToast("Pré-visualização descartada.");
@@ -161,6 +165,7 @@ export class AdminView {
         "btn btn--primary btn--sm",
         async () => {
           await this.#runAsync(publishNowBtn, "Publicando...", async () => {
+            this.previewingEventTitle = null;
             await this.siteConfig.publishGlobalConfig(this.draftConfig);
             this.draftConfig = this.siteConfig.getPublishedConfig();
             this.#renderPage();
@@ -294,6 +299,7 @@ export class AdminView {
       card.append(top, name, desc);
 
       card.addEventListener("click", () => {
+        this.previewingEventTitle = null;
         const nextBannerText =
           !draft.bannerText && theme.suggestedBannerText
             ? theme.suggestedBannerText
@@ -931,8 +937,10 @@ export class AdminView {
         actions.className = "sync-action-bar";
 
         const previewEvBtn = this.#createBtn("Prévia", "btn btn--ghost btn--sm", () => {
-          this.draftConfig = this.siteConfig.previewConfig(
+          this.previewingEventTitle = ev.title;
+          this.siteConfig.previewConfig(
             {
+              ...this.draftConfig,
               seasonalTheme: ev.seasonalTheme,
               customColors: ev.customColors,
               bannerEnabled: ev.bannerEnabled,
@@ -1433,7 +1441,7 @@ export class AdminView {
       ),
       this.#createMetricItem(
         "Proteção de sessão",
-        `Auto-logout 30 min • ${
+        `Auto-logout 3 dias • ${
           this.auth.isSessionStorageMode() ? "Volátil (sessionStorage)" : "Persistente (localStorage)"
         }`
       )

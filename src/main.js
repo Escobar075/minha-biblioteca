@@ -12,7 +12,6 @@ import { CoverUploadService } from "./services/CoverUploadService.js";
 import { LibraryService } from "./services/LibraryService.js";
 import { ShareService } from "./services/ShareService.js";
 import { SiteConfigService } from "./services/SiteConfigService.js";
-import { isEncryptedBackup } from "./utils/CryptoBackup.js";
 import { AdminView } from "./ui/AdminView.js";
 import { AuthView } from "./ui/AuthView.js";
 import { BarcodeScanner } from "./ui/BarcodeScanner.js";
@@ -25,14 +24,15 @@ import { ModalManager } from "./ui/ModalManager.js";
 import { PublicProfileView } from "./ui/PublicProfileView.js";
 import { PwaManager } from "./ui/PwaManager.js";
 import { SeriesView } from "./ui/SeriesView.js";
+import { SettingsView } from "./ui/SettingsView.js";
 import { StatsView } from "./ui/StatsView.js";
 import { ThemeManager } from "./ui/ThemeManager.js";
 
 /**
- * Composition Root da aplicação Minha Biblioteca v3.0.
+ * Composition Root da aplicação Minha Biblioteca v3.6.
  * Orquestra autenticação multiusuário (Supabase Auth + RLS), painel exclusivo de
- * administração, sincronização granular por registro, upload de capas, séries,
- * estante pública compartilhável, scanner ISBN, estatísticas, Dark Mode e PWA offline.
+ * administração, central de configurações e backup, sincronização granular,
+ * upload de capas, séries, estante pública compartilhável, scanner ISBN e PWA.
  */
 const BOOKS_BATCH_SIZE = 24;
 const SEARCH_DEBOUNCE_MS = 150;
@@ -128,12 +128,8 @@ class LibraryApp {
       cloudSyncDot: document.getElementById("cloud-sync-dot"),
       cloudSyncStatus: document.getElementById("cloud-sync-status"),
       btnThemeToggle: document.getElementById("btn-theme-toggle"),
+      btnUserSettings: document.getElementById("btn-user-settings"),
       btnInstallPwa: document.getElementById("btn-install-pwa"),
-      btnExportJson: document.getElementById("btn-export-json"),
-      btnExportEncrypted: document.getElementById("btn-export-encrypted"),
-      inputImportJson: document.getElementById("input-import-json"),
-      btnExportCsv: document.getElementById("btn-export-csv"),
-      inputImportCsv: document.getElementById("input-import-csv"),
     };
 
     this.publicProfileView = new PublicProfileView(this.elements.publicProfileRoot);
@@ -166,6 +162,12 @@ class LibraryApp {
           this.#render();
         },
         onSignedOut: () => {
+          this.repository.clearLocalUserData();
+          this.service.restoreStateSnapshot({
+            books: [],
+            categories: [],
+            settings: this.repository.loadSettings(),
+          });
           this.#render();
         },
       }
@@ -209,6 +211,12 @@ class LibraryApp {
           );
         },
         onSignedOut: () => {
+          this.repository.clearLocalUserData();
+          this.service.restoreStateSnapshot({
+            books: [],
+            categories: [],
+            settings: this.repository.loadSettings(),
+          });
           this.#render();
         },
       }
@@ -234,6 +242,26 @@ class LibraryApp {
         },
       }
     );
+
+    this.settingsView = new SettingsView(this.elements.btnUserSettings, {
+      libraryService: this.service,
+      localRepository: this.localRepository,
+      themeManager: this.themeManager,
+      siteConfigService: this.siteConfigService,
+      modalManager: this.modal,
+      onDataImported: (toastMessage) => {
+        this.uiState.activeCategoryId = VIRTUAL_CATEGORIES.ALL;
+        this.uiState.activeSeries = "";
+        this.uiState.activeTag = "";
+        this.#resetPagination();
+        this.#render();
+        this.modal.showToast(toastMessage);
+      },
+      onGoalUpdated: () => this.#renderStats(),
+      onLoadSamples: () => this.#loadSampleBooks(),
+      onOpenShareModal: () => void this.authView.openShareModal(),
+      onOpenCloudSyncModal: () => this.cloudSyncView.openModal(),
+    });
 
     this.pwaManager = new PwaManager(this.elements.btnInstallPwa, {
       onNotify: (msg) => this.modal.showToast(msg),
@@ -294,6 +322,7 @@ class LibraryApp {
     this.adminView.init();
     this.authView.init();
     this.cloudSyncView.init();
+    this.settingsView.init();
     this.#bindStaticEvents();
     this.#bindKeyboardShortcuts();
     this.#render();
@@ -304,6 +333,7 @@ class LibraryApp {
       const callbackResult = await this.authService.handleAuthCallbackFromUrl();
       if (callbackResult.authenticated) {
         this.modal.showToast("Autenticação concluída com sucesso!");
+        void this.authService.refreshAdminStatus();
         await this.authView.promptGuestMigrationIfNeeded();
         return;
       }
@@ -340,6 +370,7 @@ class LibraryApp {
     this.elements.accountCard.addEventListener("click", () => this.drawer.closeIfMobile());
     this.elements.btnAdminPanel.addEventListener("click", () => this.drawer.closeIfMobile());
     this.elements.btnShareShelf.addEventListener("click", () => this.drawer.closeIfMobile());
+    this.elements.btnUserSettings.addEventListener("click", () => this.drawer.closeIfMobile());
 
     this.elements.btnToggleStats.addEventListener("click", () => {
       this.uiState.statsExpanded = !this.uiState.statsExpanded;
@@ -376,18 +407,6 @@ class LibraryApp {
 
     this.elements.btnViewGrid.addEventListener("click", () => this.#setViewMode("grid"));
     this.elements.btnViewList.addEventListener("click", () => this.#setViewMode("list"));
-
-    this.elements.btnExportJson.addEventListener("click", () => this.#exportBackupJson());
-    this.elements.btnExportEncrypted.addEventListener("click", () =>
-      this.#openEncryptedBackupExportModal()
-    );
-    this.elements.inputImportJson.addEventListener("change", (event) =>
-      this.#importBackupJson(event)
-    );
-    this.elements.btnExportCsv.addEventListener("click", () => this.#exportBackupCsv());
-    this.elements.inputImportCsv.addEventListener("change", (event) =>
-      this.#importBackupCsv(event)
-    );
   }
 
   #bindKeyboardShortcuts() {
@@ -1027,208 +1046,6 @@ class LibraryApp {
           : "Os livros de exemplo já estão no seu acervo."
       );
     });
-  }
-
-  #exportBackupJson() {
-    const jsonContent = this.service.exportBackupJson();
-    this.#downloadFile(
-      jsonContent,
-      `minha-biblioteca-backup-${new Date().toISOString().slice(0, 10)}.json`,
-      "application/json"
-    );
-    this.modal.showToast("Backup JSON exportado.");
-  }
-
-  #openEncryptedBackupExportModal() {
-    const form = document.createElement("form");
-    form.className = "form-stack";
-
-    const intro = document.createElement("p");
-    intro.className = "lookup-feedback";
-    intro.textContent =
-      "Protege todo o acervo, anotações privadas e registros de empréstimo com criptografia AES-256-GCM (PBKDF2 250.000 iterações) diretamente no navegador.";
-
-    const passField = document.createElement("div");
-    passField.className = "form-field";
-    const passLabel = document.createElement("label");
-    passLabel.className = "form-label";
-    passLabel.htmlFor = "enc-export-pass";
-    passLabel.textContent = "Senha de proteção (mínimo 8 caracteres) *";
-    const passInput = document.createElement("input");
-    passInput.id = "enc-export-pass";
-    passInput.type = "password";
-    passInput.className = "input";
-    passInput.minLength = 8;
-    passInput.required = true;
-    passField.append(passLabel, passInput);
-
-    const confirmField = document.createElement("div");
-    confirmField.className = "form-field";
-    const confirmLabel = document.createElement("label");
-    confirmLabel.className = "form-label";
-    confirmLabel.htmlFor = "enc-export-confirm";
-    confirmLabel.textContent = "Confirmar senha *";
-    const confirmInput = document.createElement("input");
-    confirmInput.id = "enc-export-confirm";
-    confirmInput.type = "password";
-    confirmInput.className = "input";
-    confirmInput.minLength = 8;
-    confirmInput.required = true;
-    confirmField.append(confirmLabel, confirmInput);
-
-    const submitBtn = document.createElement("button");
-    submitBtn.type = "submit";
-    submitBtn.className = "btn btn--primary btn--full";
-    submitBtn.textContent = "Gerar e baixar backup criptografado";
-
-    form.append(intro, passField, confirmField, submitBtn);
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      if (passInput.value !== confirmInput.value) {
-        this.modal.showToast("As senhas informadas não coincidem.", "error");
-        return;
-      }
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Criptografando...";
-      try {
-        const encryptedJson = await this.service.exportEncryptedBackupJson(passInput.value);
-        this.#downloadFile(
-          encryptedJson,
-          `minha-biblioteca-seguro-${new Date().toISOString().slice(0, 10)}.mbenc.json`,
-          "application/json"
-        );
-        this.modal.close();
-        this.modal.showToast("Backup criptografado AES-256 exportado!");
-      } catch (error) {
-        this.modal.showToast(error.message || "Falha ao criptografar backup.", "error");
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Gerar e baixar backup criptografado";
-      }
-    });
-
-    this.modal.openCustom({
-      title: "Exportar Backup Criptografado",
-      content: form,
-    });
-  }
-
-  #openEncryptedBackupImportModal(rawEncryptedJson) {
-    const form = document.createElement("form");
-    form.className = "form-stack";
-
-    const intro = document.createElement("p");
-    intro.className = "lookup-feedback";
-    intro.textContent =
-      "Este arquivo está protegido com criptografia AES-256-GCM. Digite a senha usada na exportação para restaurar o acervo.";
-
-    const passField = document.createElement("div");
-    passField.className = "form-field";
-    const passLabel = document.createElement("label");
-    passLabel.className = "form-label";
-    passLabel.htmlFor = "enc-import-pass";
-    passLabel.textContent = "Senha do backup *";
-    const passInput = document.createElement("input");
-    passInput.id = "enc-import-pass";
-    passInput.type = "password";
-    passInput.className = "input";
-    passInput.required = true;
-    passField.append(passLabel, passInput);
-
-    const submitBtn = document.createElement("button");
-    submitBtn.type = "submit";
-    submitBtn.className = "btn btn--primary btn--full";
-    submitBtn.textContent = "Descriptografar e importar";
-
-    form.append(intro, passField, submitBtn);
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      submitBtn.disabled = true;
-      submitBtn.textContent = "Descriptografando...";
-      try {
-        await this.service.importEncryptedBackupJson(rawEncryptedJson, passInput.value);
-        this.#finalizeJsonImport("Backup criptografado restaurado com sucesso!");
-        this.modal.close();
-      } catch (error) {
-        this.modal.showToast(error.message || "Não foi possível descriptografar.", "error");
-      } finally {
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Descriptografar e importar";
-      }
-    });
-
-    this.modal.openCustom({
-      title: "Importar Backup Criptografado",
-      content: form,
-    });
-  }
-
-  #finalizeJsonImport(toastMessage) {
-    this.uiState.activeCategoryId = VIRTUAL_CATEGORIES.ALL;
-    this.uiState.activeSeries = "";
-    this.uiState.activeTag = "";
-    this.#resetPagination();
-    this.#render();
-    this.modal.showToast(toastMessage);
-  }
-
-  async #importBackupJson(event) {
-    const [file] = event.target.files || [];
-    event.target.value = "";
-    if (!file) return;
-
-    try {
-      const content = await file.text();
-      if (isEncryptedBackup(content)) {
-        this.#openEncryptedBackupImportModal(content);
-        return;
-      }
-      this.service.importBackupJson(content);
-      this.#finalizeJsonImport("Backup JSON importado com sucesso.");
-    } catch (error) {
-      this.modal.showToast(error.message || "Não foi possível importar o JSON.", "error");
-    }
-  }
-
-  #exportBackupCsv() {
-    const csvContent = this.service.exportBackupCsv();
-    this.#downloadFile(
-      csvContent,
-      `minha-biblioteca-${new Date().toISOString().slice(0, 10)}.csv`,
-      "text/csv;charset=utf-8"
-    );
-    this.modal.showToast("Planilha CSV exportada.");
-  }
-
-  async #importBackupCsv(event) {
-    const [file] = event.target.files || [];
-    event.target.value = "";
-    if (!file) return;
-
-    try {
-      const content = await file.text();
-      const { addedCount, skippedCount } = this.service.importBackupCsv(content);
-      this.#render();
-      this.modal.showToast(
-        `CSV importado: ${addedCount} adicionados${
-          skippedCount > 0 ? `, ${skippedCount} ignorados` : ""
-        }.`
-      );
-    } catch (error) {
-      this.modal.showToast(error.message || "Não foi possível importar o CSV.", "error");
-    }
-  }
-
-  #downloadFile(content, filename, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
   }
 
   #runAction(action) {

@@ -32,7 +32,7 @@ export class AuthView {
       this.#renderAccountCard(state);
       if (state.event === "session-expired") {
         this.onSignedOut();
-        this.modal.showToast("Sessão encerrada por inatividade (30 min).");
+        this.modal.showToast("Sessão encerrada por inatividade (3 dias).");
       }
     });
   }
@@ -72,7 +72,15 @@ export class AuthView {
     const localCategoriesCount = this.library.getCategories().length;
 
     if (localBooksCount === 0 && localCategoriesCount === 0) {
-      await this.onAuthenticatedSync({ mergeGuestData: true });
+      this.modal.close();
+      try {
+        await this.onAuthenticatedSync({ mergeGuestData: true });
+      } catch (error) {
+        this.modal.showToast(
+          error.message || "Conta conectada, mas não foi possível sincronizar agora.",
+          "error"
+        );
+      }
       return;
     }
 
@@ -100,8 +108,11 @@ export class AuthView {
       "btn btn--primary btn--full",
       async () => {
         await this.#runAsync(mergeBtn, "Importando e mesclando...", async () => {
-          await this.onAuthenticatedSync({ mergeGuestData: true });
-          this.modal.close();
+          try {
+            await this.onAuthenticatedSync({ mergeGuestData: true });
+          } finally {
+            this.modal.close();
+          }
         });
       }
     );
@@ -111,8 +122,11 @@ export class AuthView {
       "btn btn--secondary btn--full",
       async () => {
         await this.#runAsync(replaceBtn, "Carregando conta...", async () => {
-          await this.onAuthenticatedSync({ mergeGuestData: false });
-          this.modal.close();
+          try {
+            await this.onAuthenticatedSync({ mergeGuestData: false });
+          } finally {
+            this.modal.close();
+          }
         });
       }
     );

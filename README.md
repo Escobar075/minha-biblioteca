@@ -6,17 +6,18 @@ Aplicação web **PWA offline-first** para gerenciamento de acervo pessoal de li
 
 ## Principais Funcionalidades
 
-* **Autenticação Multiusuário e Hardening de Segurança (v3.1):**
-  * Login com e-mail e senha (`emailRedirectTo` explícito), **Magic Link**, **Google OAuth2** e recuperação de senha via **Supabase Auth**, com **Modo Convidado** e migração transparente do acervo local.
-  * **Painel Administrativo Exclusivo (`AdminView.js`):** visível apenas para o administrador definido em `src/config.js` (`miguelpmescobar@gmail.com`) com validação server-side do JWT (`GET /auth/v1/user`), gerador de `src/config.js`, mascaramento de chaves, diagnóstico de armazenamento IndexedDB/PWA, opção de sessão volátil (`sessionStorage`), expiração automática por inatividade (30 min) e **Logout Global** em todos os dispositivos.
-  * **Blindagem RLS, CSP e Criptografia:** políticas Postgres com limite de tamanho por registro (`pg_column_size`), bucket `book-covers` limitado a 2 MB (`JPEG/PNG/WebP`), função RPC `SECURITY DEFINER` (`get_public_shelf`) para perfis públicos sem expor `user_id`, **Content Security Policy (CSP)** estrita no `index.html`, proteção anti-SSRF/Prototype Pollution e **Backup Criptografado AES-256-GCM** nativo (`CryptoBackup.js`).
+* **Autenticação Multiusuário e Hardening de Segurança (v3.6):**
+  * Login com e-mail e senha (`emailRedirectTo` explícito), **Magic Link**, **Google OAuth2**, recuperação de senha e proteção anti-bot (**Cloudflare Turnstile / hCaptcha**) via **Supabase Auth**, com **Modo Convidado** e migração transparente do acervo local.
+  * **Controle Administrativo via Banco de Dados (`AdminView.js`):** privilégio verificado pela coluna `is_admin` em `public.library_profiles` (protegida por *trigger* no Postgres e validada via RPC `check_is_admin()`), sem expor nenhum e-mail pessoal no código-fonte público.
+  * **Página de Configuração Global do Site:** galeria de temas sazonais e comemorativos (Natal, Halloween, Dia das Mães, Dia dos Pais, Dia do Livro, Ano Novo, Páscoa, Outubro Rosa, Novembro Azul, Festas Juninas e Personalizado), **fila de agendamentos por prioridade** com calendário anual, presets visuais salvos/exportáveis, regras globais para visitantes, **Health Check de integrações/APIs de ISBN** e **Histórico de Alterações (Audit Log)** com reversão em 1 clique.
+  * **Blindagem RLS, CSP e Criptografia:** políticas Postgres com limite de tamanho por registro (`pg_column_size`), bucket `book-covers` limitado a 2 MB (`JPEG/PNG/WebP`), função RPC `SECURITY DEFINER` (`get_public_shelf`) para perfis públicos sem expor `user_id`, **Content Security Policy (CSP)** estrita no `index.html`, proteção anti-SSRF IPv4/IPv6 e Prototype Pollution, expiração por inatividade (3 dias) e **Logout Global**.
 * **Sincronização Granular Offline-First:** merge inteligente por registro (`book.id` e `category.id`) usando timestamps `updatedAt` e *tombstones* `deletedAt` (`SyncMerger.js`), preservando alterações paralelas feitas offline em dispositivos diferentes. Suporta também Firebase Realtime Database e Google Drive (`appDataFolder`).
 * **Capas, Busca ISBN, Scanner de Câmera e Upload no Storage:** preenchimento automático via **Google Books API** + fallback **Open Library API**, leitor de código de barras pela câmera (`BarcodeDetector` + `html5-qrcode`) e envio de fotos de capa comprimidas direto para o **Supabase Storage**.
 * **Séries e Coleções:** agrupamento automático por saga/trilogia com numeração de volume (`#1/6`), ordenação por série e barra de conclusão da coleção.
 * **Estante e Lista de Desejos Compartilhável:** geração de URL pública somente leitura (`/?perfil=seu-usuario&aba=desejos` via função RPC segura no Supabase ou link instantâneo autossuficiente), omitindo notas privadas e dados de empréstimos.
 * **Leitura, Empréstimos, Avaliações e Citações:** barra de progresso por página atual com automação de status/datas, controle de empréstimos com alerta de atraso, avaliação de 1 a 5 estrelas, múltiplas tags clicáveis, painel de estatísticas com meta anual e busca global.
-* **Acervo em Escala (v3.0):** persistência local de alta capacidade via **IndexedDB** (`IndexedDbRepository.js`) com migração automática do `localStorage`, **Cadastro em Lote por Câmera (Modo Rajada)** (`BatchScanView.js`) com detecção de duplicatas e bipe sonoro, e **Localização Física na Estante** (`Estante / Prateleira`) com filtro dedicado e busca integrada.
-* **Experiência Mobile e Produtividade:** PWA instalável offline (`manifest.json` + `sw.js` `v11`), tema escuro sem flash claro (`src/theme-init.js`), menu lateral retrátil (*drawer*), paginação em lotes de 24 itens com *debounce* na busca, importação/exportação JSON, JSON criptografado (`.mbenc.json`) e CSV (Excel, Skoob, Goodreads), botão **Desfazer (Undo)** em toasts e atalhos (`/` e `N`).
+* **Acervo em Escala e Central de Backup (`SettingsView.js`):** persistência local de alta capacidade via **IndexedDB** (`IndexedDbRepository.js`), **Cadastro em Lote por Câmera (Modo Rajada)** (`BatchScanView.js`), **Localização Física na Estante** (`Estante / Prateleira`) e central unificada de **Configurações & Backup** com exportação/importação **JSON**, **JSON Criptografado AES-256-GCM (`.mbenc.json`)** e **CSV** (Excel, Skoob, Goodreads).
+* **Experiência Mobile e Produtividade:** PWA instalável offline (`manifest.json` + `sw.js` `v22`), tema escuro sem flash claro (`src/theme-init.js`), menu lateral retrátil (*drawer*), paginação em lotes de 24 itens com *debounce* na busca, botão **Desfazer (Undo)** em toasts e atalhos (`/` e `N`).
 
 ---
 
@@ -26,20 +27,20 @@ Aplicação web **PWA offline-first** para gerenciamento de acervo pessoal de li
 minha-biblioteca/
 ├── index.html                      # HTML5 semântico com CSP estrita e zero JS/CSS inline
 ├── manifest.json                   # Manifesto PWA com caminhos relativos
-├── sw.js                           # Service Worker offline-first (minha-biblioteca-v11)
+├── sw.js                           # Service Worker offline-first (minha-biblioteca-v22)
 ├── package.json                    # Scripts de servidor local, lint e testes
 ├── .github/workflows/ci-deploy.yml # Pipeline CI (lint + testes) e deploy no GitHub Pages
-├── scripts/lint.mjs                # Verificação estática de sintaxe, imports, DOM IDs e SW
+├── scripts/lint.mjs               # Verificação estática de sintaxe, imports, DOM IDs e SW
 ├── tests/                          # Testes unitários nativos com node:test
 └── src/
-    ├── config.js                   # Configuração pública Supabase e ADMIN_EMAIL
-    ├── theme-init.js               # Aplica tema antes da primeira pintura (zero FOUC)
+    ├── config.js                   # Configuração pública Supabase e chave opcional CAPTCHA
+    ├── theme-init.js               # Aplica tema e agendamento antes da 1ª pintura (zero FOUC)
     ├── main.js                     # Composition Root (injeção de dependências)
     ├── domain/                     # Entidades puras (Book, Category) e enums (constants)
     ├── repositories/               # IndexedDB, Storage, CloudSync, Supabase (RLS), Firebase, Drive
-    ├── services/                   # LibraryService, AuthService, BookLookup, CoverUpload, Share
-    ├── ui/                         # AdminView, AuthView, BatchScanView, Modais, Drawer, Scanner, Séries
-    ├── styles/                     # Design tokens (light/dark), base e componentes
+    ├── services/                   # LibraryService, AuthService, SiteConfigService, BookLookup, CoverUpload, Share
+    ├── ui/                         # AdminView, AuthView, SettingsView, BatchScanView, Modais, Drawer, Scanner, Séries
+    ├── styles/                     # Design tokens (light/dark + temas sazonais), base e componentes
     └── utils/                      # validators, CryptoBackup (AES-256), CsvSerializer e SyncMerger
 ```
 
@@ -73,8 +74,9 @@ npm run check  # Executa lint + testes
 
 1. Crie um projeto gratuito em [supabase.com](https://supabase.com).
 2. Abra o **SQL Editor** do projeto e execute o script exibido em **Configuração Admin → Banco SQL & RLS → Copiar SQL completo** (também disponível em `SupabaseRepository.SQL_SETUP`). Ele configura:
-   * `library_books`, `library_categories` e `library_profiles` com políticas RLS `auth.uid() = user_id` e limites de tamanho (`pg_column_size`);
+   * `library_books`, `library_categories` e `library_profiles` com políticas RLS `auth.uid() = user_id`, coluna `is_admin` protegida por *trigger* e função RPC `check_is_admin()`;
+   * Tabela `site_settings` com leitura pública e escrita restrita ao administrador;
    * Função RPC `get_public_shelf(p_slug)` (`SECURITY DEFINER`) para leitura pública segura sem expor `user_id`;
    * Bucket público `book-covers` limitado a **2 MB** e imagens `image/jpeg`, `image/png` e `image/webp`.
 3. Em **Authentication → URL Configuration**, cadastre a URL do seu site (ex.: `https://escobar075.github.io/minha-biblioteca/`) em **Site URL** e **Redirect URLs**.
-4. Preencha `projectUrl` e `anonKey` em `src/config.js` e faça *push* para o GitHub.
+4. Preencha `projectUrl` e `anonKey` em `src/config.js`, faça *push* para o GitHub, crie sua conta no site e promova seu usuário via SQL Editor (`update public.library_profiles set is_admin = true where user_id = '...'`).

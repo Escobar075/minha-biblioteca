@@ -180,6 +180,31 @@ export class CloudSyncRepository {
     }
   }
 
+  /**
+   * Limpa o acervo, tombstones e metadados de sincronização salvos localmente
+   * ao encerrar sessão, evitando vazamento de dados entre contas no mesmo aparelho.
+   */
+  clearLocalUserData() {
+    this.#clearPushTimer();
+    this.tombstones = { books: [], categories: [] };
+    this.#saveTombstones(this.tombstones);
+    this.meta = { localUpdatedAt: null, lastSyncedAt: null, pendingPush: false };
+    this.#saveMeta(this.meta);
+
+    this.runWithoutRemotePush(() => {
+      this.local.saveBooks([]);
+      this.local.saveCategories([]);
+    });
+
+    this.remote = this.#resolveRemoteAdapter();
+    this.#setStatus(
+      this.isConfigured() ? "idle" : "local",
+      this.isConfigured()
+        ? `Conectado (${this.getProviderLabel()})`
+        : "Modo Convidado (somente local)"
+    );
+  }
+
   async configure(nextConfig) {
     const provider = nextConfig?.provider || CLOUD_PROVIDERS.NONE;
     if (provider === CLOUD_PROVIDERS.NONE) {
@@ -246,8 +271,17 @@ export class CloudSyncRepository {
 
       if (strategy === "replace-local") {
         if (!remoteSnapshot) {
+          this.tombstones = { books: [], categories: [] };
+          this.#saveTombstones(this.tombstones);
           this.#recordSyncSuccess(new Date().toISOString());
-          return { action: "up-to-date", snapshot: null };
+          return {
+            action: "pulled",
+            snapshot: {
+              books: [],
+              categories: [],
+              settings: this.local.loadSettings(),
+            },
+          };
         }
         this.tombstones = {
           books: remoteSnapshot.bookTombstones || [],

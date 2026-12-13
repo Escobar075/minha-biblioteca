@@ -354,8 +354,10 @@ export class AuthService {
     });
 
     const data = await this.#parseResponse(response, "Não foi possível criar a conta.");
+    const sessionObj = data?.session && typeof data.session === "object" ? data.session : data;
+    const rawUser = data?.user || sessionObj?.user || null;
 
-    if (data.access_token && data.user) {
+    if (sessionObj?.access_token && rawUser) {
       const normalized = this.#normalizeAuthPayload(data);
       normalized.user.isAdmin = await this.#queryDatabaseAdminFlag(
         normalized.accessToken,
@@ -367,7 +369,7 @@ export class AuthService {
 
     return {
       requiresEmailConfirmation: true,
-      user: data.user ? this.#normalizeUser(data.user) : null,
+      user: rawUser ? this.#normalizeUser(rawUser) : null,
     };
   }
 
@@ -683,12 +685,13 @@ export class AuthService {
   }
 
   #normalizeAuthPayload(data) {
-    const expiresIn = Number(data.expires_in || 3600);
+    const sessionObj = data?.session && typeof data.session === "object" ? data.session : data;
+    const expiresIn = Number(sessionObj.expires_in || 3600);
     return {
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token || "",
+      accessToken: sessionObj.access_token,
+      refreshToken: sessionObj.refresh_token || "",
       expiresAt: Date.now() + expiresIn * 1000,
-      user: this.#normalizeUser(data.user || {}),
+      user: this.#normalizeUser(data?.user || sessionObj?.user || {}),
     };
   }
 

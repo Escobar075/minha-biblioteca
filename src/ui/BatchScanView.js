@@ -31,6 +31,7 @@ export class BatchScanView {
     this.defaultCategoryId = "";
     this.defaultShelfLocation = "";
     this.dom = {};
+    this.audioCtx = null;
   }
 
   open() {
@@ -44,6 +45,10 @@ export class BatchScanView {
       onClose: () => {
         this.isCameraActive = false;
         this.scanner.stop();
+        if (this.audioCtx && typeof this.audioCtx.close === "function") {
+          void this.audioCtx.close().catch(() => {});
+          this.audioCtx = null;
+        }
       },
     });
   }
@@ -479,7 +484,13 @@ export class BatchScanView {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      if (!this.audioCtx || this.audioCtx.state === "closed") {
+        this.audioCtx = new AudioCtx();
+      }
+      if (this.audioCtx.state === "suspended") {
+        void this.audioCtx.resume();
+      }
+      const ctx = this.audioCtx;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = "sine";

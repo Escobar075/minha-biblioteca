@@ -37,6 +37,14 @@ export function stripDangerousKeys(value) {
 /**
  * Verifica se o hostname aponta para rede local, loopback ou link-local (proteção anti-SSRF).
  */
+function isRestrictedIpv4Tuple(a, b) {
+  if (a === 127 || a === 10 || a === 0) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  return false;
+}
+
 export function isRestrictedNetworkHost(hostname) {
   const host = String(hostname || "")
     .trim()
@@ -50,6 +58,9 @@ export function isRestrictedNetworkHost(hostname) {
   if (
     host === "localhost" ||
     host === "::1" ||
+    host === "::" ||
+    host === "0:0:0:0:0:0:0:1" ||
+    host === "0:0:0:0:0:0:0:0" ||
     host === "0.0.0.0" ||
     host.endsWith(".localhost") ||
     host.endsWith(".local") ||
@@ -60,12 +71,25 @@ export function isRestrictedNetworkHost(hostname) {
 
   const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4Match) {
-    const a = Number(ipv4Match[1]);
-    const b = Number(ipv4Match[2]);
-    if (a === 127 || a === 10 || a === 0) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
+    return isRestrictedIpv4Tuple(Number(ipv4Match[1]), Number(ipv4Match[2]));
+  }
+
+  // IPv4 mapeado em IPv6 (decimal: ::ffff:127.0.0.1 ou hex: ::ffff:7f00:1)
+  const mappedDec = host.match(/^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (mappedDec) {
+    return isRestrictedIpv4Tuple(Number(mappedDec[1]), Number(mappedDec[2]));
+  }
+  const mappedHex = host.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  if (mappedHex) {
+    const hi = Number.parseInt(mappedHex[1], 16);
+    const a = (hi >> 8) & 0xff;
+    const b = hi & 0xff;
+    return isRestrictedIpv4Tuple(a, b);
+  }
+
+  // IPv6 Unique Local (fc00::/7 -> fc.. ou fd..) e Link-Local (fe80::/10 -> fe8..feb)
+  if (/^(fc|fd)[0-9a-f]{2}:/.test(host) || /^fe[89ab][0-9a-f]:/.test(host)) {
+    return true;
   }
 
   return false;

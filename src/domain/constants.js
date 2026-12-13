@@ -14,7 +14,7 @@ export const STORAGE_KEYS = Object.freeze({
 });
 
 export const SECURITY_CONFIG = Object.freeze({
-  DEFAULT_INACTIVITY_TIMEOUT_MS: 30 * 60 * 1000, // 30 minutos
+  DEFAULT_INACTIVITY_TIMEOUT_MS: 3 * 24 * 60 * 60 * 1000, // 3 dias
   MIN_BACKUP_PASSWORD_LENGTH: 8,
   PBKDF2_ITERATIONS: 250000,
 });

@@ -181,6 +181,17 @@ export class PublicProfileView {
       const body = document.createElement("div");
       body.className = "book-card__body";
 
+      const buildPlaceholder = () => {
+        const ph = document.createElement("div");
+        ph.className = "book-cover__placeholder";
+        ph.style.setProperty("--cover-accent", DEFAULT_CATEGORY_COLOR);
+        const ini = document.createElement("span");
+        ini.className = "book-cover__initials";
+        ini.textContent = String(book.title || "MB").slice(0, 2).toUpperCase();
+        ph.appendChild(ini);
+        return ph;
+      };
+
       const cover = document.createElement("div");
       cover.className = "book-cover book-cover--card";
       if (book.coverUrl) {
@@ -189,16 +200,12 @@ export class PublicProfileView {
         img.src = book.coverUrl;
         img.alt = `Capa de ${book.title}`;
         img.loading = "lazy";
+        img.addEventListener("error", () => {
+          cover.replaceChildren(buildPlaceholder());
+        });
         cover.appendChild(img);
       } else {
-        const ph = document.createElement("div");
-        ph.className = "book-cover__placeholder";
-        ph.style.setProperty("--cover-accent", DEFAULT_CATEGORY_COLOR);
-        const ini = document.createElement("span");
-        ini.className = "book-cover__initials";
-        ini.textContent = String(book.title || "MB").slice(0, 2).toUpperCase();
-        ph.appendChild(ini);
-        cover.appendChild(ph);
+        cover.appendChild(buildPlaceholder());
       }
 
       const info = document.createElement("div");

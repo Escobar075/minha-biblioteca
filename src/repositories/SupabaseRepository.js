@@ -81,7 +81,7 @@ for all
 using (auth.uid() = user_id)
 with check (
   auth.uid() = user_id
-  and coalesce(pg_column_size(public_snapshot), 0) < 262144
+  and coalesce(pg_column_size(public_snapshot), 0) < 1048576
   and pg_column_size(settings) < 16384
 );
 
@@ -448,7 +448,12 @@ with check (
     };
 
     if (snapshot.publicSnapshot) {
-      profileRow.public_snapshot = snapshot.publicSnapshot;
+      const serializedSize = new TextEncoder().encode(
+        JSON.stringify(snapshot.publicSnapshot)
+      ).length;
+      if (serializedSize < 950_000) {
+        profileRow.public_snapshot = snapshot.publicSnapshot;
+      }
     }
 
     await this.#upsertRows(token, "library_profiles", [profileRow], "user_id");

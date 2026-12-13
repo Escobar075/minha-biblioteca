@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#2f5249" />
+  <meta name="theme-color" content="#2f5249" />
   <meta
     http-equiv="Content-Security-Policy"
     content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://challenges.cloudflare.com https://js.hcaptcha.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; frame-src https://challenges.cloudflare.com https://newassets.hcaptcha.com; connect-src 'self' https://*.supabase.co https://www.googleapis.com https://openlibrary.org https://covers.openlibrary.org https://brasilapi.com.br https://*.firebaseio.com https://challenges.cloudflare.com https://hcaptcha.com https://*.hcaptcha.com; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
@@ -92,38 +92,26 @@
       </section>
 
       <footer class="sidebar__footer">
-        <button type="button" id="btn-share-shelf" class="btn btn--secondary btn--full">
-          Compartilhar estante
-        </button>
         <button type="button" id="btn-cloud-sync" class="btn btn--secondary btn--full sync-trigger">
           <span id="cloud-sync-dot" class="sync-dot sync-dot--local" aria-hidden="true"></span>
           <span id="cloud-sync-status" class="sync-trigger__text">Modo Convidado (somente local)</span>
         </button>
-        <button type="button" id="btn-theme-toggle" class="btn btn--secondary btn--full">
-          &#9790; Tema escuro
-        </button>
-        <button type="button" id="btn-install-pwa" class="btn btn--primary btn--full" hidden>
-          Instalar aplicativo
+
+        <div class="sidebar__quick-row">
+          <button type="button" id="btn-share-shelf" class="btn btn--secondary btn--sm">
+            Compartilhar
+          </button>
+          <button type="button" id="btn-theme-toggle" class="btn btn--secondary btn--sm">
+            &#9790; Tema escuro
+          </button>
+        </div>
+
+        <button type="button" id="btn-user-settings" class="btn btn--ghost btn--full sidebar__settings-btn">
+          &#9881; Configurações &amp; Backup
         </button>
 
-        <div class="sidebar__backup-grid">
-          <button type="button" id="btn-export-json" class="btn btn--secondary btn--sm">
-            Exportar JSON
-          </button>
-          <label class="btn btn--ghost btn--sm file-upload-label" for="input-import-json">
-            Importar JSON
-            <input id="input-import-json" type="file" accept="application/json" hidden />
-          </label>
-          <button type="button" id="btn-export-csv" class="btn btn--secondary btn--sm">
-            Exportar CSV
-          </button>
-          <label class="btn btn--ghost btn--sm file-upload-label" for="input-import-csv">
-            Importar CSV
-            <input id="input-import-csv" type="file" accept=".csv,text/csv" hidden />
-          </label>
-        </div>
-        <button type="button" id="btn-export-encrypted" class="btn btn--secondary btn--sm btn--full">
-          Backup Criptografado (AES-256)
+        <button type="button" id="btn-install-pwa" class="btn btn--primary btn--full" hidden>
+          Instalar aplicativo
         </button>
       </footer>
     </aside>
