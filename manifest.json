@@ -1,0 +1,46 @@
+{
+  "name": "Minha Biblioteca — Acervo Pessoal",
+  "short_name": "Biblioteca",
+  "description": "Organize seu acervo pessoal de livros com capas, scanner ISBN, controle de empréstimos, progresso, estatísticas, Dark Mode e uso offline.",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#faf7f2",
+  "theme_color": "#2f5249",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Adicionar livro",
+      "short_name": "Novo livro",
+      "description": "Cadastrar um novo livro na biblioteca",
+      "url": "./?action=new",
+      "icons": [
+        {
+          "src": "./assets/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

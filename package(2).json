@@ -1,0 +1,39 @@
+{
+  "name": "minha-biblioteca",
+  "version": "4.0.0",
+  "description": "Sistema modular de biblioteca pessoal (v4.0) com rastreador de volumes faltantes em séries, histórico de releituras, retrospectiva anual PNG, cache offline de capas em IndexedDB, relatório imprimível em PDF, painel Admin com métricas globais/moderação/curadoria via RPC, busca ISBN em cascata (BrasilAPI + Google Books + Open Library), backup AES-256 e testes E2E Playwright.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node scripts/serve-static.mjs",
+    "dev": "PORT=3000 node scripts/serve-static.mjs",
+    "test": "node --test tests/*.test.js",
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "lint": "node scripts/lint.mjs",
+    "check": "npm run lint && npm test",
+    "check:all": "npm run check && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.50.0"
+  },
+  "keywords": [
+    "biblioteca",
+    "livros",
+    "pwa",
+    "clean-code",
+    "solid",
+    "supabase-auth",
+    "rls",
+    "offline-first",
+    "indexeddb",
+    "aes-256-gcm",
+    "csp",
+    "brasilapi",
+    "playwright"
+  ],
+  "license": "MIT"
+}
