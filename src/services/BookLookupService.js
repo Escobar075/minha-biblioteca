@@ -1,4 +1,4 @@
-﻿import { LOOKUP_CONFIG } from "../domain/constants.js";
+import { LOOKUP_CONFIG } from "../domain/constants.js";
 import {
   isLikelyIsbn,
   isNonEmptyText,
@@ -68,8 +68,8 @@ function parseVolumeNumber(raw) {
 
 function cleanSeriesCandidate(raw) {
   const cleaned = sanitizeText(String(raw || ""))
-    .replace(/^[\s:;\-–—•|,([\]]+/, "")
-    .replace(/[\s:;\-–—•|,([\]]+$/, "")
+    .replace(/^[\s:;\-–—•|,(\[\]]+/, "")
+    .replace(/[\s:;\-–—•|,(\[\]]+$/, "")
     .replace(/^(?:s[ée]rie|cole[çc][ãa]o|saga|trilogia|duologia|series)\s*[:\-–—]\s*/i, "")
     .trim();
   return cleaned.length >= 2 ? cleaned : "";
@@ -113,9 +113,10 @@ export function extractSeriesInfo({ title = "", subtitle = "", seriesField = "" 
 
   const fullTitle = sanitizeText(title);
   const cleanSub = sanitizeText(subtitle);
-  const combined = cleanSub && !fullTitle.toLowerCase().includes(cleanSub.toLowerCase())
-    ? `${fullTitle}: ${cleanSub}`
-    : fullTitle;
+  const combined =
+    cleanSub && !fullTitle.toLowerCase().includes(cleanSub.toLowerCase())
+      ? `${fullTitle}: ${cleanSub}`
+      : fullTitle;
 
   // Camada 2A: parênteses com série e volume — ex.: "Império de Tempestades (Trono de Vidro, Livro 5)"
   const parenMatch = combined.match(
@@ -174,8 +175,9 @@ export function extractSeriesInfo({ title = "", subtitle = "", seriesField = "" 
       const candidateName = cleanSeriesCandidate(trailingNum[1]);
       const parsedVol = parseVolumeNumber(trailingNum[2]);
       // Evita falsos positivos como "1984" ou títulos terminando em "No. 8"
+      const hasLetter = /[a-zA-ZÀ-ÿ]/.test(candidateName);
       const endsWithNumberWord = /(?:\bno\.?|\bn[º°]|\bpart|\bcap\.?)$/i.test(candidateName);
-      if (candidateName && /[a-zA-ZÀ-ÿ]/.test(candidateName) && parsedVol !== null && parsedVol <= 200 && !endsWithNumberWord) {
+      if (candidateName && hasLetter && parsedVol !== null && parsedVol <= 200 && !endsWithNumberWord) {
         seriesName = candidateName;
         seriesVolume = parsedVol;
       }
@@ -209,9 +211,10 @@ export function resolveSeriesAgainstLibrary({
   existingSeries = [],
   seriesSuggestions = [],
 } = {}) {
-  const catalog = Array.isArray(existingSeries) && existingSeries.length > 0
-    ? existingSeries
-    : (seriesSuggestions || []).map((name) => ({ name, totalVolumes: null, books: [] }));
+  const catalog =
+    Array.isArray(existingSeries) && existingSeries.length > 0
+      ? existingSeries
+      : (seriesSuggestions || []).map((name) => ({ name, totalVolumes: null, books: [] }));
 
   const normDetected = normalizeForMatch(seriesName);
   const normTitle = normalizeForMatch(title);
@@ -290,21 +293,6 @@ export class BookLookupService {
     this.fetch = fetchImpl;
   }
 
-  /**
-   * Busca livros por ISBN (detecção automática) ou por título/autor.
-   * @param {string} rawQuery
-   * @returns {Promise<Array<{
-   *   title: string,
-   *   author: string,
-   *   year: number | null,
-   *   pages: number | null,
-   *   isbn: string,
-   *   coverUrl: string,
-   *   seriesName: string,
-   *   seriesVolume: number | null,
-   *   source: string
-   * }>>}
-   */
   async search(rawQuery) {
     const query = sanitizeText(rawQuery);
     if (!isNonEmptyText(query)) {
@@ -324,12 +312,6 @@ export class BookLookupService {
     return this.#searchOpenLibrary(query);
   }
 
-  /**
-   * Consulta metadados combinados pelo ISBN usando BrasilAPI (CBL / Mercado Editorial),
-   * Google Books e Open Library (search + endpoint direto `/isbn/{isbn}.json`),
-   * com fallback automático para busca relaxada e conversão ISBN-13 <-> ISBN-10.
-   * @param {string} rawIsbn
-   */
   async lookupByIsbn(rawIsbn) {
     const cleanIsbn = stripIsbn(rawIsbn);
     if (!isLikelyIsbn(cleanIsbn)) {
@@ -384,7 +366,6 @@ export class BookLookupService {
   }
 
   #mergeCandidates(candidates, requestedIsbn) {
-    // Prioridade de idioma/edição nacional: BrasilAPI (CBL) > Google Books > Open Library
     const priorityScore = (src) => {
       if (src.startsWith("BrasilAPI")) return 3;
       if (src === "Google Books") return 2;
@@ -405,7 +386,6 @@ export class BookLookupService {
       return null;
     };
 
-    // Prefere capa real (BrasilAPI ou Google Books) antes do fallback genérico do Open Library
     const realCover =
       pickFirst((c) => (c.coverUrl && !c.isFallbackCover ? c.coverUrl : "")) ||
       pickFirst((c) => c.coverUrl) ||

@@ -32,11 +32,17 @@ export class PwaManager {
       return;
     }
 
-    window.addEventListener("load", () => {
+    const register = () => {
       navigator.serviceWorker.register("./sw.js").catch(() => {
         // Silencioso para não interromper uso caso o ambiente bloqueie SW
       });
-    });
+    };
+
+    if (document.readyState === "complete") {
+      register();
+    } else {
+      window.addEventListener("load", register, { once: true });
+    }
   }
 
   #bindInstallPrompt() {
