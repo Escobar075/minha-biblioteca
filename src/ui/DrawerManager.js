@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Gerenciador acessível do menu lateral retrátil (drawer) para telas mobile (<= 860px).
  * Mantém o comportamento fixo em desktop e oferece navegação estilo app nativo no celular.
  */
@@ -131,8 +131,10 @@ export class DrawerManager {
     if (this.sidebar) {
       if (mobile) {
         this.sidebar.setAttribute("aria-hidden", String(!this.isDrawerOpen));
+        this.sidebar.inert = !this.isDrawerOpen;
       } else {
         this.sidebar.removeAttribute("aria-hidden");
+        this.sidebar.inert = false;
       }
     }
   }

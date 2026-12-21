@@ -1,4 +1,4 @@
-import {
+﻿import {
   BOOK_FORMAT_LABELS,
   DEFAULT_CATEGORY_COLOR,
   READING_STATUS,
@@ -408,6 +408,7 @@ export class BookView {
     const track = document.createElement("div");
     track.className = "reading-progress__track";
     track.setAttribute("role", "progressbar");
+    track.setAttribute("aria-label", `Progresso de leitura de ${book.title}`);
     track.setAttribute("aria-valuemin", "0");
     track.setAttribute("aria-valuemax", "100");
     track.setAttribute("aria-valuenow", String(progress.percentage));
