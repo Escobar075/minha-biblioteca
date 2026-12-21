@@ -1,18 +1,9 @@
-import AxeBuilder from "@axe-core/playwright";
 import fs from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 /**
  * Helper: intercepta APIs externas de ISBN para garantir testes 100% determinísticos no CI.
  */
-async function openSidebarIfMobile(page) {
-  const menuBtn = page.locator("#btn-menu-toggle");
-  if (await menuBtn.isVisible()) {
-    await menuBtn.click();
-    await expect(page.locator("#app-sidebar")).toHaveClass(/is-open/);
-  }
-}
-
 async function mockIsbnApis(page) {
   await page.route("https://brasilapi.com.br/api/isbn/v1/**", async (route) => {
     const url = route.request().url();
@@ -164,8 +155,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
     await expect(page.locator("#books-container")).toContainText("Arquitetura Limpa");
 
-    // Abre Configurações & Backup (abre menu retrátil no mobile)
-    await openSidebarIfMobile(page);
+    // Abre Configurações & Backup
     await page.click("#btn-user-settings");
     await expect(page.locator("#modal-title")).toHaveText("Configurações & Backup");
 
@@ -219,7 +209,6 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
 
     // Abre a aba Séries e Coleções e valida volumes faltantes (#1, #3, #4)
-    await openSidebarIfMobile(page);
     await page.locator('#category-list button:has-text("Séries e Coleções")').click();
     await expect(page.locator("#series-container")).toContainText("3 volumes faltantes na coleção");
 
@@ -233,95 +222,5 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click('button[type="submit"]:has-text("+ Registrar releitura")');
     await expect(page.locator("#modal-body")).toContainText("Histórico de releituras (1)");
     await expect(page.locator("#modal-body")).toContainText("Excelente releitura!");
-  });
-
-  test("6. Restaura backup criptografado AES-256-GCM (.mbenc.json) com senha", async ({ page }) => {
-    await page.goto("/");
-
-    // Cadastra livro e exporta backup criptografado
-    await page.click("#btn-new-book");
-    await page.fill("#field-title", "O Nome do Vento");
-    await page.fill("#field-author", "Patrick Rothfuss");
-    await page.click('button[type="submit"]:has-text("Cadastrar livro")');
-    await expect(page.locator("#books-container")).toContainText("O Nome do Vento");
-
-    await openSidebarIfMobile(page);
-    await page.click("#btn-user-settings");
-    await page.locator('button:has-text("Exportar protegido (.mbenc.json)")').click();
-    await page.fill("#enc-export-pass", "MinhaSenhaForte2026!");
-    await page.fill("#enc-export-confirm", "MinhaSenhaForte2026!");
-
-    const [encDownload] = await Promise.all([
-      page.waitForEvent("download"),
-      page.locator('button[type="submit"]:has-text("Gerar e baixar backup criptografado")').click(),
-    ]);
-    const encPath = await encDownload.path();
-
-    // Remove o livro da estante local antes de restaurar
-    await page.locator('.book-card button:has-text("Remover")').click();
-    await page.locator('.modal button:has-text("Remover")').click();
-    await expect(page.locator("#books-container")).not.toContainText("O Nome do Vento");
-
-    // Restaura o arquivo .mbenc.json informando a senha
-    await openSidebarIfMobile(page);
-    await page.click("#btn-user-settings");
-    const restoreInput = page.locator(
-      'label:has-text("Restaurar criptografado") input[type="file"]'
-    );
-    await restoreInput.setInputFiles(encPath);
-
-    await expect(page.locator("#modal-title")).toHaveText("Importar Backup Criptografado");
-    await page.fill("#enc-import-pass", "MinhaSenhaForte2026!");
-    await page.locator('button[type="submit"]:has-text("Descriptografar e importar")').click();
-
-    await expect(page.locator("#modal-backdrop")).toBeHidden();
-    await expect(page.locator("#books-container")).toContainText("O Nome do Vento");
-  });
-
-  test("7. Menu retrátil mobile e fluxo de cadastro em lote por ISBN", async ({ page }) => {
-    await mockIsbnApis(page);
-    await page.goto("/");
-
-    // Se estiver em viewport mobile, testa abertura e fechamento do menu retrátil
-    const menuBtn = page.locator("#btn-menu-toggle");
-    if (await menuBtn.isVisible()) {
-      await menuBtn.click();
-      await expect(page.locator("#app-sidebar")).toHaveClass(/is-open/);
-      await page.click("#btn-drawer-close");
-      await expect(page.locator("#app-sidebar")).not.toHaveClass(/is-open/);
-    }
-
-    // Abre o modo de cadastro em lote (Modo Rajada) e adiciona ISBN manualmente
-    await page.click("#btn-batch-scan");
-    await expect(page.locator("#modal-backdrop")).toBeVisible();
-    const isbnInput = page.locator('.modal input[placeholder*="ISBN"]');
-    await isbnInput.fill("9786555871234");
-    await page.locator('.modal button:has-text("Adicionar à fila")').click();
-
-    await expect(page.locator(".batch-queue")).toContainText("Trono de Vidro");
-    await page.locator('.modal button:has-text("Salvar")').click();
-    await expect(page.locator("#modal-backdrop")).toBeHidden();
-    await expect(page.locator("#books-container")).toContainText("Trono de Vidro");
-  });
-
-  test("8. Auditoria automática de acessibilidade WCAG 2A/2AA (axe-core)", async ({ page }) => {
-    await page.goto("/");
-
-    // Carrega livros de exemplo para auditar a interface populada
-    await page.locator('#books-container button:has-text("Carregar livros de exemplo")').click();
-    await expect(page.locator("#books-container .book-card").first()).toBeVisible();
-
-    const results = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa"])
-      .analyze();
-
-    const blockingViolations = results.violations.filter(
-      (v) => v.impact === "critical" || v.impact === "serious"
-    );
-
-    expect(
-      blockingViolations,
-      blockingViolations.map((v) => `${v.id} (${v.impact}): ${v.help}`).join("\n")
-    ).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import { LOOKUP_CONFIG } from "../domain/constants.js";
+﻿import { LOOKUP_CONFIG } from "../domain/constants.js";
 import {
   isLikelyIsbn,
   isNonEmptyText,
@@ -70,7 +70,7 @@ function cleanSeriesCandidate(raw) {
   const cleaned = sanitizeText(String(raw || ""))
     .replace(/^[\s:;\-–—•|,([\]]+/, "")
     .replace(/[\s:;\-–—•|,([\]]+$/, "")
-    .replace(/^(?:s[ée]rie|cole[çc][ãa]o|saga|trilogia|duologia|series)\s*[:\-–—]?\s*/i, "")
+    .replace(/^(?:s[ée]rie|cole[çc][ãa]o|saga|trilogia|duologia|series)\s*[:\-–—]\s*/i, "")
     .trim();
   return cleaned.length >= 2 ? cleaned : "";
 }
@@ -169,13 +169,13 @@ export function extractSeriesInfo({ title = "", subtitle = "", seriesField = "" 
 
   // Camada 2D: mangás/HQs com número solto no final — ex.: "Code Geass 02" ou "Naruto - 12"
   if (!seriesName && seriesVolume === null && fullTitle) {
-    const trailingNum = fullTitle.match(/^(.{3,65}?)\s*[\-–—]?\s*0*(\d{1,3})$/);
+    const trailingNum = fullTitle.match(/^(.{3,65}?)(?:\s+|\s*[\-–—]\s*)0*(\d{1,3})$/);
     if (trailingNum) {
       const candidateName = cleanSeriesCandidate(trailingNum[1]);
       const parsedVol = parseVolumeNumber(trailingNum[2]);
       // Evita falsos positivos como "1984" ou títulos terminando em "No. 8"
       const endsWithNumberWord = /(?:\bno\.?|\bn[º°]|\bpart|\bcap\.?)$/i.test(candidateName);
-      if (candidateName && parsedVol !== null && parsedVol <= 200 && !endsWithNumberWord) {
+      if (candidateName && /[a-zA-ZÀ-ÿ]/.test(candidateName) && parsedVol !== null && parsedVol <= 200 && !endsWithNumberWord) {
         seriesName = candidateName;
         seriesVolume = parsedVol;
       }

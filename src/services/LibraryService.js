@@ -1,4 +1,4 @@
-import { Book } from "../domain/Book.js";
+﻿import { Book } from "../domain/Book.js";
 import { Category } from "../domain/Category.js";
 import {
   DEFAULT_ANNUAL_GOAL,
@@ -1115,7 +1115,7 @@ export class LibraryService {
     const categoryIdByName = new Map();
 
     // Garante categorias padrão ou categorias mencionadas na curadoria dinâmica
-    const neededCategoryNames = new Set(SAMPLE_CATEGORIES.map((c) => c.name));
+    const neededCategoryNames = new Set(booksSource === SAMPLE_BOOKS ? SAMPLE_CATEGORIES.map((c) => c.name) : []);
     for (const item of booksSource) {
       if (item?.categoryName) {
         neededCategoryNames.add(sanitizeText(item.categoryName));
