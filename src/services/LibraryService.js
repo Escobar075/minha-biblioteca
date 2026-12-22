@@ -19,10 +19,12 @@ import {
 } from "../utils/CsvSerializer.js";
 import {
   getTodayIsoDate,
+  isLikelyIssn,
   isNonEmptyText,
   normalizeAnnualGoal,
   normalizeSmartShelves,
   normalizeTags,
+  parsePublicationCode,
   sanitizeText,
   stripIsbn,
 } from "../utils/validators.js";
@@ -127,14 +129,40 @@ export class LibraryService {
     return this.books.length;
   }
 
-  findDuplicateBook({ isbn = "", title = "", author = "" } = {}) {
+  findDuplicateBook({ isbn = "", title = "", author = "", seriesVolume = null } = {}) {
+    const parsedInput = parsePublicationCode(isbn);
     const cleanIsbn = stripIsbn(isbn);
     const normTitle = sanitizeText(title).toLowerCase();
     const normAuthor = sanitizeText(author).toLowerCase();
+    const effectiveVolume =
+      seriesVolume !== null && seriesVolume !== undefined && String(seriesVolume).trim() !== ""
+        ? Number(seriesVolume)
+        : parsedInput.volume;
 
     return (
       this.books.find((book) => {
-        if (cleanIsbn && stripIsbn(book.isbn) === cleanIsbn) {
+        if (parsedInput.type === "issn") {
+          const parsedBook = parsePublicationCode(book.isbn);
+          if (parsedBook.type === "issn" && parsedBook.code === parsedInput.code) {
+            if (
+              effectiveVolume !== null &&
+              Number.isFinite(effectiveVolume) &&
+              book.seriesVolume !== null &&
+              Number(book.seriesVolume) === effectiveVolume
+            ) {
+              return true;
+            }
+            if (
+              normTitle &&
+              normAuthor &&
+              book.title.toLowerCase() === normTitle &&
+              book.author.toLowerCase() === normAuthor
+            ) {
+              return true;
+            }
+            return false;
+          }
+        } else if (cleanIsbn && stripIsbn(book.isbn) === cleanIsbn) {
           return true;
         }
         return (
@@ -145,6 +173,66 @@ export class LibraryService {
         );
       }) || null
     );
+  }
+
+  findTemplateByIssn(rawCode) {
+    const parsed = parsePublicationCode(rawCode);
+    if (parsed.type !== "issn") {
+      return null;
+    }
+
+    const matchingBooks = this.books.filter((book) => {
+      const p = parsePublicationCode(book.isbn);
+      return p.type === "issn" && p.code === parsed.code;
+    });
+
+    if (matchingBooks.length === 0) {
+      return null;
+    }
+
+    const template = matchingBooks.find((b) => b.seriesName && b.author) || matchingBooks[0];
+
+    let nextVolume = parsed.volume;
+    if (nextVolume === null) {
+      const maxVol = matchingBooks.reduce(
+        (acc, b) =>
+          b.seriesVolume !== null && Number.isFinite(b.seriesVolume) && b.seriesVolume > acc
+            ? b.seriesVolume
+            : acc,
+        0
+      );
+      if (maxVol > 0) {
+        nextVolume = Math.floor(maxVol) + 1;
+      }
+    }
+
+    const baseName =
+      template.seriesName ||
+      template.title
+        .replace(/\s*(?:[-–—:]\s*)?(?:vol(?:ume)?\.?|livro|#|v\.)\s*\d+.*$/i, "")
+        .trim() ||
+      template.title;
+
+    const suggestedTitle =
+      nextVolume !== null ? `${baseName} — Vol. ${nextVolume}` : baseName;
+
+    return {
+      title: suggestedTitle,
+      author: template.author || "",
+      categoryId: template.categoryId || null,
+      shelfLocation: template.shelfLocation || "",
+      format: template.format || "",
+      publisher: template.publisher || "",
+      seriesName: template.seriesName || baseName,
+      seriesVolume: nextVolume,
+      seriesTotalVolumes: template.seriesTotalVolumes ?? null,
+      isbn: parsed.formatted,
+      year: null,
+      pages: template.pages ?? null,
+      coverUrl: "",
+      source: "Sua estante (ISSN)",
+      fromLocalIssn: true,
+    };
   }
 
   addBook(bookData) {
@@ -1237,7 +1325,10 @@ export class LibraryService {
   importBackupCsv(rawCsv) {
     const records = parseCsvToBookRecords(rawCsv);
     const existingIsbns = new Set(
-      this.books.map((book) => stripIsbn(book.isbn)).filter(Boolean)
+      this.books
+        .filter((book) => !isLikelyIssn(book.isbn))
+        .map((book) => stripIsbn(book.isbn))
+        .filter(Boolean)
     );
     const existingKeys = new Set(
       this.books.map((book) => `${book.title.toLowerCase()}::${book.author.toLowerCase()}`)
@@ -1251,7 +1342,8 @@ export class LibraryService {
       const cleanIsbn = stripIsbn(record.isbn);
       const dedupKey = `${record.title.toLowerCase()}::${record.author.toLowerCase()}`;
 
-      if ((cleanIsbn && existingIsbns.has(cleanIsbn)) || existingKeys.has(dedupKey)) {
+      const isRecordIssn = isLikelyIssn(record.isbn);
+      if ((!isRecordIssn && cleanIsbn && existingIsbns.has(cleanIsbn)) || existingKeys.has(dedupKey)) {
         skippedCount += 1;
         continue;
       }
@@ -1272,7 +1364,7 @@ export class LibraryService {
 
       try {
         this.addBook({ ...record, categoryId });
-        if (cleanIsbn) existingIsbns.add(cleanIsbn);
+        if (cleanIsbn && !isRecordIssn) existingIsbns.add(cleanIsbn);
         existingKeys.add(dedupKey);
         addedCount += 1;
       } catch {

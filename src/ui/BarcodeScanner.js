@@ -223,7 +223,7 @@ export class BarcodeScanner {
         },
         async (decodedText) => {
           const cleaned = stripIsbn(decodedText);
-          if (cleaned.length >= 10) {
+          if (cleaned.length >= 8) {
             if (!continuous) {
               await this.stop();
               onDetected(cleaned);
@@ -247,10 +247,13 @@ export class BarcodeScanner {
   #extractBestBarcode(rawValues) {
     for (const raw of rawValues) {
       const cleaned = stripIsbn(raw);
-      if (cleaned.length === 13 && (cleaned.startsWith("978") || cleaned.startsWith("979"))) {
+      if (
+        (cleaned.length === 13 || cleaned.length === 15 || cleaned.length === 18) &&
+        (cleaned.startsWith("978") || cleaned.startsWith("979") || cleaned.startsWith("977"))
+      ) {
         return cleaned;
       }
-      if (cleaned.length === 10 || cleaned.length === 13) {
+      if (cleaned.length === 8 || cleaned.length === 10 || cleaned.length === 13) {
         return cleaned;
       }
     }

@@ -4,7 +4,7 @@
   READING_STATUS,
   READING_STATUS_LABELS,
 } from "../domain/constants.js";
-import { formatCurrencyBrl, formatDatePtBr } from "../utils/validators.js";
+import { formatCurrencyBrl, formatDatePtBr, getIdentifierLabel } from "../utils/validators.js";
 
 /**
  * Componente de visualização do catálogo de livros (grade, lista, capas com
@@ -294,7 +294,7 @@ export class BookView {
         book.quotes.length === 1 ? "1 citação" : `${book.quotes.length} citações`
       );
     }
-    if (book.isbn) metaParts.push(`ISBN ${book.isbn}`);
+    if (book.isbn) metaParts.push(`${getIdentifierLabel(book.isbn)} ${book.isbn}`);
     meta.textContent = metaParts.join(" • ");
 
     if (metaParts.length > 0) {

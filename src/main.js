@@ -31,6 +31,7 @@ import { SettingsView } from "./ui/SettingsView.js";
 import { StatsView } from "./ui/StatsView.js";
 import { ThemeManager } from "./ui/ThemeManager.js";
 import { renderAnnualRecapPng } from "./utils/AnnualRecapRenderer.js";
+import { parsePublicationCode } from "./utils/validators.js";
 
 /**
  * Composition Root da aplicação Minha Biblioteca v3.6.
@@ -882,7 +883,16 @@ class LibraryApp {
       canUploadCover: this.coverUploadService.canUpload(),
       onUploadCover: (file, bookId) =>
         this.coverUploadService.uploadCoverFile(file, { bookId }),
-      onLookup: (query) => this.lookupService.search(query),
+      onLookup: async (query) => {
+        const parsed = parsePublicationCode(query);
+        if (parsed.type === "issn") {
+          const localTemplate = this.service.findTemplateByIssn(query);
+          if (localTemplate) {
+            return [localTemplate];
+          }
+        }
+        return this.lookupService.search(query);
+      },
       onStartScan: (container, callbacks) => this.scanner.start(container, callbacks),
       onStopScan: () => this.scanner.stop(),
       onSubmit: (formData) => {
@@ -914,7 +924,16 @@ class LibraryApp {
       canUploadCover: this.coverUploadService.canUpload(),
       onUploadCover: (file, id) =>
         this.coverUploadService.uploadCoverFile(file, { bookId: id }),
-      onLookup: (query) => this.lookupService.search(query),
+      onLookup: async (query) => {
+        const parsed = parsePublicationCode(query);
+        if (parsed.type === "issn") {
+          const localTemplate = this.service.findTemplateByIssn(query);
+          if (localTemplate) {
+            return [localTemplate];
+          }
+        }
+        return this.lookupService.search(query);
+      },
       onStartScan: (container, callbacks) => this.scanner.start(container, callbacks),
       onStopScan: () => this.scanner.stop(),
       onSubmit: (formData) => {

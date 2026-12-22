@@ -5,7 +5,13 @@ import {
   READING_STATUS_LABELS,
 } from "../domain/constants.js";
 import { resolveSeriesAgainstLibrary } from "../services/BookLookupService.js";
-import { formatCurrencyBrl, formatDatePtBr, getTodayIsoDate } from "../utils/validators.js";
+import {
+  formatCurrencyBrl,
+  formatDatePtBr,
+  getIdentifierLabel,
+  getTodayIsoDate,
+  parsePublicationCode,
+} from "../utils/validators.js";
 
 /**
  * Gerenciador centralizado de diálogos modais acessíveis (formulário completo de livro
@@ -129,7 +135,7 @@ export class ModalManager {
 
     const lookupTitle = document.createElement("span");
     lookupTitle.className = "form-label";
-    lookupTitle.textContent = "Preenchimento automático (ISBN ou título)";
+    lookupTitle.textContent = "Preenchimento automático (ISBN, ISSN ou título)";
 
     const scanBtn = document.createElement("button");
     scanBtn.type = "button";
@@ -143,7 +149,7 @@ export class ModalManager {
     const lookupInput = document.createElement("input");
     lookupInput.type = "search";
     lookupInput.className = "input";
-    lookupInput.placeholder = "Ex.: 9788576082675 ou Código Limpo";
+    lookupInput.placeholder = "Ex.: 9788576082675, 9771519413001 00002 ou título";
     lookupInput.value = book?.isbn || "";
 
     const lookupBtn = document.createElement("button");
@@ -405,7 +411,7 @@ export class ModalManager {
     // ISBN, URL da Capa e Upload de Foto/Capa Própria (Cloud Storage)
     const rowIdentifiers = document.createElement("div");
     rowIdentifiers.className = "form-row";
-    const isbnField = this.#createInputField("ISBN", "isbn", "text", book?.isbn || "");
+    const isbnField = this.#createInputField("ISBN / ISSN", "isbn", "text", book?.isbn || "");
     const coverUrlField = this.#createInputField(
       "URL da capa (HTTPS)",
       "coverUrl",
@@ -557,6 +563,18 @@ export class ModalManager {
       if (result.pages) pagesInput.value = String(result.pages);
       if (result.isbn) isbnInput.value = result.isbn;
       if (result.coverUrl) coverUrlInput.value = result.coverUrl;
+      if (result.categoryId && !categoryField.querySelector("select").value) {
+        categoryField.querySelector("select").value = result.categoryId;
+      }
+      if (result.shelfLocation && !locationInput.value.trim()) {
+        locationInput.value = result.shelfLocation;
+      }
+      if (result.format && !formatField.querySelector("select").value) {
+        formatField.querySelector("select").value = result.format;
+      }
+      if (result.publisher && !publisherField.querySelector("input").value.trim()) {
+        publisherField.querySelector("input").value = result.publisher;
+      }
 
       const resolvedSeries = resolveSeriesAgainstLibrary({
         title: result.title,
@@ -607,6 +625,15 @@ export class ModalManager {
       try {
         const results = await onLookup(query);
         if (!results || results.length === 0) {
+          const parsedCode = parsePublicationCode(query);
+          if (parsedCode.type === "issn") {
+            isbnInput.value = parsedCode.formatted;
+            if (parsedCode.volume !== null && !seriesVolInput.value.trim()) {
+              seriesVolInput.value = String(parsedCode.volume);
+            }
+            lookupFeedback.textContent = `ISSN ${parsedCode.formatted}${parsedCode.volume !== null ? ` (Vol. #${parsedCode.volume})` : ""} identificado! Preencha título/autor uma vez e os próximos volumes serão autopreenchidos.`;
+            return;
+          }
           lookupFeedback.textContent =
             "Nenhum livro encontrado para esta busca. Você pode preencher manualmente.";
           return;
@@ -972,7 +999,7 @@ export class ModalManager {
       ["Formato", book.format ? BOOK_FORMAT_LABELS[book.format] || book.format : "Não informado"],
       ["Editora", book.publisher || "Não informada"],
       ["Valor", book.price !== null && book.price !== undefined ? formatCurrencyBrl(book.price) : "Não informado"],
-      ["ISBN", book.isbn || "Não informado"],
+      [getIdentifierLabel(book.isbn), book.isbn || "Não informado"],
       [
         "Datas de leitura",
         book.startedAt || book.finishedAt

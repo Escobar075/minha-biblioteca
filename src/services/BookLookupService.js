@@ -2,6 +2,7 @@ import { LOOKUP_CONFIG } from "../domain/constants.js";
 import {
   isLikelyIsbn,
   isNonEmptyText,
+  parsePublicationCode,
   sanitizeText,
   stripIsbn,
 } from "../utils/validators.js";
@@ -299,9 +300,14 @@ export class BookLookupService {
       throw new Error("Digite um ISBN ou título para buscar.");
     }
 
-    if (isLikelyIsbn(query)) {
-      const book = await this.lookupByIsbn(query);
+    const parsedCode = parsePublicationCode(query);
+    if (parsedCode.type === "isbn") {
+      const book = await this.lookupByIsbn(parsedCode.code);
       return book ? [book] : [];
+    }
+    if (parsedCode.type === "issn") {
+      const periodical = await this.lookupByIssn(query);
+      return periodical ? [periodical] : [];
     }
 
     const googleResults = await this.#searchGoogleBooks(query);
@@ -363,6 +369,30 @@ export class BookLookupService {
     }
 
     return this.#mergeCandidates(candidates, cleanIsbn);
+  }
+
+  async lookupByIssn(rawCode) {
+    const parsed = parsePublicationCode(rawCode);
+    if (parsed.type !== "issn") {
+      throw new Error("Informe um ISSN ou código de barras 977 válido.");
+    }
+
+    const [googleResults, openLibResults] = await Promise.all([
+      this.#searchGoogleBooks(`issn:${parsed.formatted}`, 1),
+      this.#searchOpenLibrary(parsed.formatted, 1),
+    ]);
+
+    const candidates = [googleResults[0] || null, openLibResults[0] || null].filter(Boolean);
+    if (candidates.length === 0) {
+      return null;
+    }
+
+    const merged = this.#mergeCandidates(candidates, parsed.formatted);
+    return {
+      ...merged,
+      isbn: parsed.formatted,
+      seriesVolume: parsed.volume ?? merged.seriesVolume ?? null,
+    };
   }
 
   #mergeCandidates(candidates, requestedIsbn) {

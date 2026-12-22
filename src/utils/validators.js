@@ -6,6 +6,9 @@
 const HEX_COLOR_PATTERN = /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/;
 const ISBN_10_PATTERN = /^\d{9}[\dX]$/;
 const ISBN_13_PATTERN = /^(978|979)\d{10}$/;
+const ISSN_8_PATTERN = /^\d{7}[\dX]$/;
+const EAN_977_PATTERN = /^977\d{10}$/;
+const EAN_977_ADDON_PATTERN = /^(977\d{10})(\d{2}|\d{5})$/;
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ALLOWED_IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -119,6 +122,127 @@ export function stripIsbn(value) {
 export function isLikelyIsbn(value) {
   const cleaned = stripIsbn(value);
   return ISBN_13_PATTERN.test(cleaned) || ISBN_10_PATTERN.test(cleaned);
+}
+
+export function computeIssnCheckDigit(sevenDigits) {
+  if (!/^\d{7}$/.test(String(sevenDigits || ""))) {
+    return null;
+  }
+  let sum = 0;
+  for (let i = 0; i < 7; i += 1) {
+    sum += Number(sevenDigits[i]) * (8 - i);
+  }
+  const rem = sum % 11;
+  if (rem === 0) return "0";
+  if (rem === 1) return "X";
+  return String(11 - rem);
+}
+
+export function convertEan977ToIssn(rawValue) {
+  const cleaned = stripIsbn(rawValue);
+  if (!EAN_977_PATTERN.test(cleaned) && !EAN_977_ADDON_PATTERN.test(cleaned)) {
+    return null;
+  }
+  const core7 = cleaned.slice(3, 10);
+  const check = computeIssnCheckDigit(core7);
+  return check ? `${core7.slice(0, 4)}-${core7.slice(4, 7)}${check}` : null;
+}
+
+export function formatIssn(value) {
+  const converted = convertEan977ToIssn(value);
+  if (converted) return converted;
+  const cleaned = stripIsbn(value);
+  if (ISSN_8_PATTERN.test(cleaned)) {
+    return `${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}`;
+  }
+  return sanitizeText(String(value ?? ""));
+}
+
+export function parsePublicationCode(rawValue) {
+  const trimmed = sanitizeText(String(rawValue ?? ""));
+  if (!trimmed) {
+    return { type: null, code: "", formatted: "", rawClean: "", volume: null };
+  }
+
+  // Suporta "1519-4132 00002" ou "15194132 00002"
+  const issnWithVol = trimmed.match(/^(\d{4}-?\d{3}[\dXx])\s+(\d{1,5})$/);
+  if (issnWithVol) {
+    const cleanIssn = stripIsbn(issnWithVol[1]);
+    const parsedVol = Number.parseInt(issnWithVol[2], 10);
+    const volume = Number.isInteger(parsedVol) && parsedVol > 0 && parsedVol <= 9999 ? parsedVol : null;
+    return {
+      type: "issn",
+      code: cleanIssn,
+      formatted: `${cleanIssn.slice(0, 4)}-${cleanIssn.slice(4, 8)}`,
+      rawClean: cleanIssn,
+      volume,
+    };
+  }
+
+  const cleaned = stripIsbn(trimmed);
+
+  // EAN-13 977 + add-on de 2 ou 5 dígitos (ex.: "9771519413001 00002" ou "977151941300100002")
+  const eanAddon = cleaned.match(EAN_977_ADDON_PATTERN);
+  if (eanAddon) {
+    const formatted = convertEan977ToIssn(eanAddon[1]);
+    const parsedVol = Number.parseInt(eanAddon[2], 10);
+    const volume = Number.isInteger(parsedVol) && parsedVol > 0 && parsedVol <= 9999 ? parsedVol : null;
+    return {
+      type: "issn",
+      code: stripIsbn(formatted),
+      formatted,
+      rawClean: eanAddon[1],
+      volume,
+    };
+  }
+
+  // EAN-13 977 sem add-on
+  if (EAN_977_PATTERN.test(cleaned)) {
+    const formatted = convertEan977ToIssn(cleaned);
+    return {
+      type: "issn",
+      code: stripIsbn(formatted),
+      formatted,
+      rawClean: cleaned,
+      volume: null,
+    };
+  }
+
+  // ISSN-8 direto
+  if (ISSN_8_PATTERN.test(cleaned)) {
+    return {
+      type: "issn",
+      code: cleaned,
+      formatted: `${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}`,
+      rawClean: cleaned,
+      volume: null,
+    };
+  }
+
+  // ISBN-13 / ISBN-10
+  if (ISBN_13_PATTERN.test(cleaned) || ISBN_10_PATTERN.test(cleaned)) {
+    return {
+      type: "isbn",
+      code: cleaned,
+      formatted: cleaned,
+      rawClean: cleaned,
+      volume: null,
+    };
+  }
+
+  return { type: null, code: "", formatted: "", rawClean: cleaned, volume: null };
+}
+
+export function isLikelyIssn(value) {
+  return parsePublicationCode(value).type === "issn";
+}
+
+export function isLikelyPublicationCode(value) {
+  return parsePublicationCode(value).type !== null;
+}
+
+export function getIdentifierLabel(value) {
+  return isLikelyIssn(value) ? "ISSN" : "ISBN";
 }
 
 export function normalizeCoverUrl(url) {

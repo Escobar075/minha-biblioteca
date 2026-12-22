@@ -1,6 +1,6 @@
 import { DEFAULT_CATEGORY_COLOR, READING_STATUS } from "../domain/constants.js";
 import { resolveSeriesAgainstLibrary } from "../services/BookLookupService.js";
-import { generateId, isLikelyIsbn, stripIsbn } from "../utils/validators.js";
+import { generateId, getIdentifierLabel, parsePublicationCode } from "../utils/validators.js";
 
 /**
  * Componente dedicado ao Cadastro em Lote por Câmera (Modo Rajada).
@@ -168,7 +168,7 @@ export class BatchScanView {
     const manualInput = document.createElement("input");
     manualInput.type = "text";
     manualInput.className = "input";
-    manualInput.placeholder = "Adicionar ISBN à fila (ex.: 9788576082675) e pressionar Enter";
+    manualInput.placeholder = "Adicionar ISBN ou ISSN/977 à fila (ex.: 9771519413001 00002)";
     const manualBtn = document.createElement("button");
     manualBtn.type = "submit";
     manualBtn.className = "btn btn--secondary btn--sm";
@@ -290,21 +290,33 @@ export class BatchScanView {
   }
 
   async #enqueueIsbn(rawIsbn) {
-    const cleanIsbn = stripIsbn(rawIsbn);
-    if (!isLikelyIsbn(cleanIsbn)) {
-      this.dom.statusMsg.textContent = `Código "${rawIsbn}" não parece ser um ISBN-10 ou ISBN-13 válido.`;
+    const parsed = parsePublicationCode(rawIsbn);
+    if (!parsed.type) {
+      this.dom.statusMsg.textContent = `Código "${rawIsbn}" não parece ser um ISBN-10, ISBN-13, ISSN ou EAN 977 válido.`;
       return;
     }
 
-    if (this.queue.some((item) => item.isbn === cleanIsbn)) {
-      this.dom.statusMsg.textContent = `ISBN ${cleanIsbn} já está na fila atual.`;
+    const codeDisplay = parsed.type === "issn" ? parsed.formatted : parsed.code;
+    const codeLabel = parsed.type === "issn" ? "ISSN" : "ISBN";
+
+    if (
+      this.queue.some(
+        (item) =>
+          item.isbn === codeDisplay &&
+          (parsed.type !== "issn" || (parsed.volume !== null && item.seriesVolume === parsed.volume))
+      )
+    ) {
+      this.dom.statusMsg.textContent = `${codeLabel} ${codeDisplay}${parsed.volume ? ` (Vol. #${parsed.volume})` : ""} já está na fila atual.`;
       return;
     }
 
-    const existingDuplicate = this.libraryService.findDuplicateBook({ isbn: cleanIsbn });
+    const existingDuplicate = this.libraryService.findDuplicateBook({
+      isbn: codeDisplay,
+      seriesVolume: parsed.volume,
+    });
     const entry = {
       uid: generateId("batch"),
-      isbn: cleanIsbn,
+      isbn: codeDisplay,
       status: "loading",
       title: "",
       author: "",
@@ -312,18 +324,27 @@ export class BatchScanView {
       pages: null,
       coverUrl: "",
       seriesName: "",
-      seriesVolume: null,
+      seriesVolume: parsed.volume ?? null,
       seriesTotalVolumes: null,
       source: "",
       duplicateOf: existingDuplicate ? existingDuplicate.title : null,
     };
 
     this.queue.unshift(entry);
-    this.dom.statusMsg.textContent = `ISBN ${cleanIsbn} capturado! Buscando informações...`;
+    this.dom.statusMsg.textContent = `${codeLabel} ${codeDisplay} capturado! Buscando informações...`;
     this.#renderQueue();
 
     try {
-      const metadata = await this.lookupService.lookupByIsbn(cleanIsbn);
+      let metadata = null;
+      if (parsed.type === "issn") {
+        metadata = this.libraryService.findTemplateByIssn(rawIsbn);
+        if (!metadata) {
+          metadata = await this.lookupService.lookupByIssn(rawIsbn);
+        }
+      } else {
+        metadata = await this.lookupService.lookupByIsbn(parsed.code);
+      }
+
       if (metadata && metadata.title) {
         entry.status = "ready";
         entry.title = metadata.title;
@@ -336,18 +357,21 @@ export class BatchScanView {
         const resolvedSeries = resolveSeriesAgainstLibrary({
           title: entry.title,
           seriesName: metadata.seriesName,
-          seriesVolume: metadata.seriesVolume,
+          seriesVolume: parsed.volume ?? metadata.seriesVolume,
           existingSeries: this.libraryService.getSeriesSummary(),
           seriesSuggestions: this.libraryService.getSeriesSuggestions(),
         });
-        entry.seriesName = resolvedSeries.seriesName || "";
-        entry.seriesVolume = resolvedSeries.seriesVolume ?? null;
-        entry.seriesTotalVolumes = resolvedSeries.seriesTotalVolumes ?? null;
+        entry.seriesName = resolvedSeries.seriesName || metadata.seriesName || "";
+        entry.seriesVolume = parsed.volume ?? resolvedSeries.seriesVolume ?? metadata.seriesVolume ?? null;
+        entry.seriesTotalVolumes =
+          resolvedSeries.seriesTotalVolumes ?? metadata.seriesTotalVolumes ?? null;
 
         if (!entry.duplicateOf) {
           const titleDup = this.libraryService.findDuplicateBook({
+            isbn: entry.isbn,
             title: entry.title,
             author: entry.author,
+            seriesVolume: entry.seriesVolume,
           });
           if (titleDup) {
             entry.duplicateOf = titleDup.title;
@@ -355,12 +379,12 @@ export class BatchScanView {
         }
       } else {
         entry.status = "not-found";
-        entry.title = `Livro ISBN ${cleanIsbn}`;
+        entry.title = `Livro ${codeLabel} ${codeDisplay}${parsed.volume ? ` — Vol. ${parsed.volume}` : ""}`;
         entry.author = "Autor a preencher";
       }
     } catch {
       entry.status = "not-found";
-      entry.title = `Livro ISBN ${cleanIsbn}`;
+      entry.title = `Livro ${codeLabel} ${codeDisplay}${parsed.volume ? ` — Vol. ${parsed.volume}` : ""}`;
       entry.author = "Autor a preencher";
     }
 
@@ -430,7 +454,7 @@ export class BatchScanView {
       if (item.status === "loading") {
         metaEl.textContent = "Consultando BrasilAPI, Google Books e Open Library...";
       } else {
-        const parts = [item.author, `ISBN ${item.isbn}`];
+        const parts = [item.author, `${getIdentifierLabel(item.isbn)} ${item.isbn}`];
         if (item.seriesName) {
           parts.push(
             item.seriesVolume != null
