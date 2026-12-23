@@ -162,8 +162,11 @@ export class LibraryService {
             }
             return false;
           }
-        } else if (cleanIsbn && stripIsbn(book.isbn) === cleanIsbn) {
-          return true;
+        } else if (cleanIsbn) {
+          const bookCleanIsbn = stripIsbn(book.isbn);
+          if (bookCleanIsbn) {
+            return bookCleanIsbn === cleanIsbn;
+          }
         }
         return (
           normTitle &&
