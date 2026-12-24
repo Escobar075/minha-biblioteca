@@ -305,8 +305,43 @@ export class ModalManager {
     seriesTotalInput.min = "1";
     seriesTotalInput.placeholder = "3";
 
-    seriesRow.append(seriesNameField, seriesVolField, seriesTotalField);
-    seriesSection.append(seriesTitle, seriesRow);
+    const syncSeriesTotalFromExisting = () => {
+    const typed = seriesNameInput.value.trim().toLowerCase();
+    if (!typed) {
+      if (seriesTotalInput.dataset.autoFilled === "true") {
+        seriesTotalInput.value = "";
+        delete seriesTotalInput.dataset.autoFilled;
+      }
+      return;
+    }
+
+    const match = (existingSeriesSummary || []).find(
+      (entry) => String(entry?.name || "").trim().toLowerCase() === typed
+    );
+    if (!match) return;
+
+    const knownTotal = match.declaredTotal ?? match.totalExpected ?? match.books?.length ?? null;
+    const canOverwrite =
+      !seriesTotalInput.value.trim() || seriesTotalInput.dataset.autoFilled === "true";
+
+    if (knownTotal !== null && canOverwrite) {
+      seriesTotalInput.value = String(knownTotal);
+      seriesTotalInput.dataset.autoFilled = "true";
+    }
+  };
+
+  seriesTotalInput.addEventListener("input", () => {
+    delete seriesTotalInput.dataset.autoFilled;
+  });
+  seriesNameInput.addEventListener("input", syncSeriesTotalFromExisting);
+  seriesNameInput.addEventListener("change", syncSeriesTotalFromExisting);
+
+  if (!isEditing && seriesNameInput.value.trim() && !seriesTotalInput.value.trim()) {
+    syncSeriesTotalFromExisting();
+  }
+
+  seriesRow.append(seriesNameField, seriesVolField, seriesTotalField);
+  seriesSection.append(seriesTitle, seriesRow);
 
     // Seção Condicional: Controle de Empréstimo
     const loanSection = document.createElement("div");
