@@ -2161,3 +2161,56 @@
 .reading-heatmap__cell--l4 {
   background-color: var(--color-accent-primary);
 }
+
+/* Modal de edição em massa (multi-livros, coleção e categoria) */
+.multi-edit__modes {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.multi-edit__mode-btn.is-active {
+  background: var(--color-accent-primary, #2f5249);
+  color: #fff;
+  border-color: var(--color-accent-primary, #2f5249);
+}
+.multi-edit__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.multi-edit__search-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.multi-edit__search-row .input {
+  flex: 1;
+}
+.multi-edit__checklist {
+  max-height: 180px;
+  overflow-y: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.multi-edit__book-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  cursor: pointer;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+}
+.multi-edit__book-item:hover {
+  background: var(--color-surface-alt, rgba(0, 0, 0, 0.04));
+}
+.multi-edit__summary {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-accent-primary, #2f5249);
+}

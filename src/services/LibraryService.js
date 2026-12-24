@@ -312,7 +312,16 @@ export class LibraryService {
 
   bulkUpdateBooks(
     bookIds,
-    { categoryId = undefined, shelfLocation = undefined, addTags = [], format = undefined } = {}
+    {
+      categoryId = undefined,
+      shelfLocation = undefined,
+      addTags = [],
+      format = undefined,
+      status = undefined,
+      seriesName = undefined,
+      seriesTotalVolumes = undefined,
+      publisher = undefined,
+    } = {}
   ) {
     const idSet = new Set(Array.isArray(bookIds) ? bookIds : []);
     if (idSet.size === 0) {
@@ -339,6 +348,18 @@ export class LibraryService {
       }
       if (format !== undefined) {
         changes.format = format;
+      }
+      if (status !== undefined && !book.isWishlist) {
+        changes.status = status;
+      }
+      if (seriesName !== undefined) {
+        changes.seriesName = seriesName;
+      }
+      if (seriesTotalVolumes !== undefined) {
+        changes.seriesTotalVolumes = seriesTotalVolumes;
+      }
+      if (publisher !== undefined) {
+        changes.publisher = publisher;
       }
       if (extraTags.length > 0) {
         changes.tags = normalizeTags([...book.tags, ...extraTags]);

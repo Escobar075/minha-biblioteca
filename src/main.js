@@ -131,6 +131,7 @@ class LibraryApp {
       statusFilter: document.getElementById("status-filter"),
       sortSelect: document.getElementById("sort-select"),
       btnBatchScan: document.getElementById("btn-batch-scan"),
+      btnMultiEdit: document.getElementById("btn-multi-edit"),
       btnNewBook: document.getElementById("btn-new-book"),
       btnNewCategory: document.getElementById("btn-new-category"),
       btnViewGrid: document.getElementById("btn-view-grid"),
@@ -391,6 +392,7 @@ class LibraryApp {
 
   #bindStaticEvents() {
     this.elements.btnBatchScan.addEventListener("click", () => this.batchScanView.open());
+    this.elements.btnMultiEdit?.addEventListener("click", () => this.#openBulkEditModal(true));
     this.elements.btnNewBook.addEventListener("click", () => this.#openNewBookModal());
     this.elements.btnNewCategory.addEventListener("click", () => {
       this.drawer.closeIfMobile();
@@ -1257,17 +1259,20 @@ class LibraryApp {
     this.#renderBooks();
   }
 
-  #openBulkEditModal() {
+  #openBulkEditModal(allowEmpty = false) {
     const ids = [...this.uiState.selectedBookIds];
-    if (ids.length === 0) return;
+    if (!allowEmpty && ids.length === 0) return;
 
-    this.modal.openBulkEditModal({
-      selectedCount: ids.length,
+    this.modal.openMultiEditModal({
+      books: this.service.getAllBooks(),
+      preselectedIds: ids,
       categories: this.service.getCategories(),
+      seriesList: this.service.getSeriesSummary(),
       locationSuggestions: this.service.getShelfLocations().map((l) => l.name),
-      onSubmit: (changes) => {
+      tagSuggestions: this.service.getTagSuggestions(),
+      onSubmit: ({ bookIds, ...changes }) => {
         this.#runAction(() => {
-          const updated = this.service.bulkUpdateBooks(ids, changes);
+          const updated = this.service.bulkUpdateBooks(bookIds, changes);
           this.uiState.selectionMode = false;
           this.uiState.selectedBookIds.clear();
           this.modal.close();
