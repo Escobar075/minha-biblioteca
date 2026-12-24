@@ -12,7 +12,6 @@ const EAN_977_ADDON_PATTERN = /^(977\d{10})(\d{2}|\d{5})$/;
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ALLOWED_IMAGE_PROTOCOLS = new Set(["http:", "https:"]);
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const MAX_TAGS_PER_BOOK = 15;
 const MAX_TAG_LENGTH = 32;
 
 /**
@@ -421,10 +420,6 @@ export function normalizeTags(rawTags) {
 
     seen.add(key);
     result.push(cleaned);
-
-    if (result.length >= MAX_TAGS_PER_BOOK) {
-      break;
-    }
   }
 
   return result;
