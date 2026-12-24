@@ -1911,13 +1911,14 @@ export class ModalManager {
     tagSuggestions = [],
     onSubmit,
   }) {
+    this.#open("Edição em massa");
+
     const form = document.createElement("form");
-    form.className = "form-grid";
+    form.className = "form-stack";
 
     const selectedIds = new Set(Array.isArray(preselectedIds) ? preselectedIds : []);
     let mode = "books"; // "books" | "series" | "category"
 
-    // Seletor de modo (Livros / Coleção / Categoria)
     const modeGroup = document.createElement("div");
     modeGroup.className = "multi-edit__modes";
 
@@ -2009,7 +2010,7 @@ export class ModalManager {
       checklist.replaceChildren();
       if (visibleBooks.length === 0) {
         const empty = document.createElement("p");
-        empty.className = "form-hint";
+        empty.className = "lookup-feedback";
         empty.textContent = "Nenhum livro encontrado com esse filtro.";
         checklist.appendChild(empty);
         return;
@@ -2117,30 +2118,42 @@ export class ModalManager {
       modeGroup.appendChild(btn);
     }
 
-    // Campos de alteração (apenas os preenchidos serão aplicados)
     const fieldsHint = document.createElement("p");
-    fieldsHint.className = "form-hint";
+    fieldsHint.className = "lookup-feedback";
     fieldsHint.textContent = "Preencha apenas os campos que deseja alterar nos livros selecionados:";
 
-    const catField = this.#createSelectField("Nova categoria", "categoryId", [
-      { value: "__keep__", label: "— Manter categoria atual —" },
-      { value: "", label: "Sem categoria" },
-      ...categories.map((c) => ({ value: c.id, label: c.name })),
-    ], "__keep__");
+    const catField = this.#createSelectField(
+      "Nova categoria",
+      "categoryId",
+      [
+        { value: "__keep__", label: "— Manter categoria atual —" },
+        { value: "", label: "Sem categoria" },
+        ...categories.map((c) => ({ value: c.id, label: c.name })),
+      ],
+      "__keep__"
+    );
 
-    const statusField = this.#createSelectField("Novo status de leitura", "status", [
-      { value: "__keep__", label: "— Manter status atual —" },
-      { value: "na_estante", label: "Na estante" },
-      { value: "lendo", label: "Lendo" },
-      { value: "lido", label: "Lido" },
-    ], "__keep__");
+    const statusField = this.#createSelectField(
+      "Novo status de leitura",
+      "status",
+      [
+        { value: "__keep__", label: "— Manter status atual —" },
+        ...Object.entries(READING_STATUS_LABELS)
+          .filter(([val]) => val !== READING_STATUS.LENT)
+          .map(([value, label]) => ({ value, label })),
+      ],
+      "__keep__"
+    );
 
-    const formatField = this.#createSelectField("Novo formato", "format", [
-      { value: "__keep__", label: "— Manter formato atual —" },
-      { value: "fisico", label: "Físico" },
-      { value: "ebook", label: "E-book" },
-      { value: "audiolivro", label: "Audiolivro" },
-    ], "__keep__");
+    const formatField = this.#createSelectField(
+      "Novo formato",
+      "format",
+      [
+        { value: "__keep__", label: "— Manter formato atual —" },
+        ...Object.entries(BOOK_FORMAT_LABELS).map(([value, label]) => ({ value, label })),
+      ],
+      "__keep__"
+    );
 
     const locationField = this.#createInputField("Nova localização física", "shelfLocation", "text", "");
     const locInput = locationField.querySelector("input");
@@ -2251,7 +2264,7 @@ export class ModalManager {
       const rawPub = String(fd.get("publisher") || "").trim();
       const rawTags = String(fd.get("addTags") || "").trim();
 
-      const payload = {
+      onSubmit({
         bookIds: targetIds,
         categoryId: rawCat === "__keep__" ? undefined : rawCat,
         status: rawStatus === "__keep__" ? undefined : rawStatus,
@@ -2261,13 +2274,35 @@ export class ModalManager {
         seriesTotalVolumes: rawTotal ? Number.parseInt(rawTotal, 10) : undefined,
         publisher: rawPub ? rawPub : undefined,
         addTags: rawTags ? rawTags.split(",").map((t) => t.trim()).filter(Boolean) : [],
-      };
-
-      onSubmit(payload);
-      this.close();
+      });
     });
 
-    this.open("Edição em massa", form);
+    this.bodyEl.appendChild(form);
   }
 
+  #createSelectField(labelText, name, options = [], selectedValue = "") {
+    const field = document.createElement("div");
+    field.className = "form-field";
+
+    const label = document.createElement("label");
+    label.className = "form-label";
+    label.htmlFor = `field-multi-${name}`;
+    label.textContent = labelText;
+
+    const select = document.createElement("select");
+    select.id = `field-multi-${name}`;
+    select.name = name;
+    select.className = "input";
+
+    for (const item of options) {
+      const opt = document.createElement("option");
+      opt.value = item.value;
+      opt.textContent = item.label;
+      opt.selected = item.value === selectedValue;
+      select.appendChild(opt);
+    }
+
+    field.append(label, select);
+    return field;
+  }
 }
