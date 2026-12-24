@@ -423,7 +423,7 @@ export class ModalManager {
     if (tagSuggestions.length > 0) {
       const suggestionsBar = document.createElement("div");
       suggestionsBar.className = "tag-suggestions";
-      for (const suggestion of tagSuggestions.slice(0, 10)) {
+      for (const suggestion of tagSuggestions) {
         const chip = document.createElement("button");
         chip.type = "button";
         chip.className = "tag-chip";
