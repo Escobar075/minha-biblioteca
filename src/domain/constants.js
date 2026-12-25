@@ -81,6 +81,7 @@ export const LOOKUP_CONFIG = Object.freeze({
   OPEN_LIBRARY_ISBN_API: "https://openlibrary.org/isbn",
   OPEN_LIBRARY_COVER_BY_ISBN: "https://covers.openlibrary.org/b/isbn",
   OPEN_LIBRARY_COVER_BY_ID: "https://covers.openlibrary.org/b/id",
+  JIKAN_MANGA_API: "https://api.jikan.moe/v4/manga",
   MAX_RESULTS: 6,
   REQUEST_TIMEOUT_MS: 8000,
 });

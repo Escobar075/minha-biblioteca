@@ -112,6 +112,7 @@ export class ModalManager {
     canUploadCover = false,
     onUploadCover = null,
     onLookup,
+    onLookupManga = null,
     onStartScan,
     onStopScan,
     onSubmit,
@@ -157,7 +158,14 @@ export class ModalManager {
     lookupBtn.className = "btn btn--primary btn--sm";
     lookupBtn.textContent = "Buscar";
 
-    lookupBar.append(lookupInput, lookupBtn);
+    const mangaLookupBtn = document.createElement("button");
+    mangaLookupBtn.type = "button";
+    mangaLookupBtn.className = "btn btn--secondary btn--sm";
+    mangaLookupBtn.textContent = "Mangá (MAL)";
+    mangaLookupBtn.title = "Buscar mangá/HQ no MyAnimeList (Jikan) com capa HD e total de volumes";
+    mangaLookupBtn.hidden = typeof onLookupManga !== "function";
+
+    lookupBar.append(lookupInput, lookupBtn, mangaLookupBtn);
 
     const lookupFeedback = document.createElement("p");
     lookupFeedback.className = "lookup-feedback";
@@ -500,21 +508,30 @@ export class ModalManager {
     collRow1.append(formatField, publisherField);
 
     const collRow2 = document.createElement("div");
-    collRow2.className = "form-row";
+    collRow2.className = "form-row form-row--three";
     const priceField = this.#createInputField(
-      "Valor pago / estimado (R$)",
+      "Valor pago (R$)",
       "price",
       "text",
       book?.price !== null && book?.price !== undefined ? String(book.price).replace(".", ",") : ""
     );
-    priceField.querySelector("input").placeholder = "Ex.: 49,90";
+    priceField.querySelector("input").placeholder = "Ex.: 29,90";
+    const coverPriceField = this.#createInputField(
+      "Preço de capa (R$)",
+      "coverPrice",
+      "text",
+      book?.coverPrice !== null && book?.coverPrice !== undefined
+        ? String(book.coverPrice).replace(".", ",")
+        : ""
+    );
+    coverPriceField.querySelector("input").placeholder = "Ex.: 39,90";
     const purchasedAtField = this.#createInputField(
       "Data de compra",
       "purchasedAt",
       "date",
       book?.purchasedAt || ""
     );
-    collRow2.append(priceField, purchasedAtField);
+    collRow2.append(priceField, coverPriceField, purchasedAtField);
     collectionSection.append(collTitle, collRow1, collRow2);
 
     const notesField = this.#createTextareaField("Notas pessoais", "notes", book?.notes || "");
@@ -625,8 +642,13 @@ export class ModalManager {
       if (resolvedSeries.seriesVolume != null && !seriesVolInput.value.trim()) {
         seriesVolInput.value = String(resolvedSeries.seriesVolume);
       }
-      if (resolvedSeries.seriesTotalVolumes != null && !seriesTotalInput.value.trim()) {
-        seriesTotalInput.value = String(resolvedSeries.seriesTotalVolumes);
+      const apiTotalVols = resolvedSeries.seriesTotalVolumes ?? result.seriesTotalVolumes ?? null;
+      if (apiTotalVols != null && !seriesTotalInput.value.trim()) {
+        seriesTotalInput.value = String(apiTotalVols);
+      }
+      const notesTextarea = notesField.querySelector("textarea");
+      if (result.notes && notesTextarea && !notesTextarea.value.trim()) {
+        notesTextarea.value = result.notes;
       }
 
       updateCoverPreview();
@@ -641,7 +663,7 @@ export class ModalManager {
       lookupFeedback.textContent = `Dados preenchidos via ${result.source}${seriesNotice}. Revise e salve quando quiser.`;
     };
 
-    const runLookup = async (rawQuery) => {
+    const runLookup = async (rawQuery, { forceManga = false } = {}) => {
       if (typeof onLookup !== "function") return;
       const query = String(rawQuery || "").trim();
       if (!query) {
@@ -658,7 +680,10 @@ export class ModalManager {
       lookupFeedback.textContent = "Consultando BrasilAPI, Google Books e Open Library...";
 
       try {
-        const results = await onLookup(query);
+        const results =
+        forceManga && typeof onLookupManga === "function"
+          ? await onLookupManga(query)
+          : await onLookup(query);
         if (!results || results.length === 0) {
           const parsedCode = parsePublicationCode(query);
           if (parsedCode.type === "issn") {
@@ -724,6 +749,9 @@ export class ModalManager {
     };
 
     lookupBtn.addEventListener("click", () => runLookup(lookupInput.value));
+    mangaLookupBtn.addEventListener("click", () =>
+      runLookup(lookupInput.value || titleInput.value, { forceManga: true })
+    );
     lookupInput.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
@@ -802,6 +830,7 @@ export class ModalManager {
         format: formData.get("format") || "",
         publisher: formData.get("publisher") || "",
         price: formData.get("price"),
+        coverPrice: formData.get("coverPrice"),
         purchasedAt: formData.get("purchasedAt") || null,
         isbn: formData.get("isbn"),
         coverUrl: formData.get("coverUrl"),
@@ -827,6 +856,7 @@ export class ModalManager {
     onDeleteReread,
     onAddQuote,
     onDeleteQuote,
+    onDownloadQuoteCard = null,
     onMoveToLibrary,
   }) {
     this.#open(book.title);
@@ -1033,7 +1063,16 @@ export class ModalManager {
       ["Páginas", book.pages ? `${book.pages} páginas` : "Não informado"],
       ["Formato", book.format ? BOOK_FORMAT_LABELS[book.format] || book.format : "Não informado"],
       ["Editora", book.publisher || "Não informada"],
-      ["Valor", book.price !== null && book.price !== undefined ? formatCurrencyBrl(book.price) : "Não informado"],
+      [
+        "Valor",
+        book.price !== null && book.price !== undefined
+          ? book.coverPrice !== null && book.coverPrice !== undefined && book.coverPrice > book.price
+            ? `${formatCurrencyBrl(book.price)} (Capa: ${formatCurrencyBrl(book.coverPrice)})`
+            : formatCurrencyBrl(book.price)
+          : book.coverPrice !== null && book.coverPrice !== undefined
+            ? `Capa: ${formatCurrencyBrl(book.coverPrice)}`
+            : "Não informado",
+      ],
       [getIdentifierLabel(book.isbn), book.isbn || "Não informado"],
       [
         "Datas de leitura",
@@ -1228,14 +1267,28 @@ export class ModalManager {
         pageSpan.textContent = quote.page ? `Página ${quote.page}` : "Sem página informada";
         quoteFooter.appendChild(pageSpan);
 
+        const quoteBtns = document.createElement("div");
+        quoteBtns.className = "sync-action-bar";
+
+        if (typeof onDownloadQuoteCard === "function") {
+          const cardBtn = document.createElement("button");
+          cardBtn.type = "button";
+          cardBtn.className = "btn btn--secondary btn--sm";
+          cardBtn.textContent = "Card PNG";
+          cardBtn.title = "Exportar esta citação como imagem PNG";
+          cardBtn.addEventListener("click", () => onDownloadQuoteCard(book, quote));
+          quoteBtns.appendChild(cardBtn);
+        }
+
         if (typeof onDeleteQuote === "function") {
           const delBtn = document.createElement("button");
           delBtn.type = "button";
           delBtn.className = "icon-btn icon-btn--danger";
           delBtn.textContent = "Remover";
           delBtn.addEventListener("click", () => onDeleteQuote(book.id, quote.id));
-          quoteFooter.appendChild(delBtn);
+          quoteBtns.appendChild(delBtn);
         }
+        quoteFooter.appendChild(quoteBtns);
 
         item.append(blockquote, quoteFooter);
         quoteList.appendChild(item);
@@ -2305,4 +2358,60 @@ export class ModalManager {
     field.append(label, select);
     return field;
   }
+
+  openReadingSessionModal({ books = [], onSubmit }) {
+    this.#open("Registrar sessão de leitura");
+
+    const eligible = books.filter((b) => !b.isWishlist);
+    if (eligible.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "lookup-feedback";
+      empty.textContent = "Cadastre pelo menos um livro na estante para registrar sessões de leitura.";
+      this.bodyEl.appendChild(empty);
+      return;
+    }
+
+    const form = document.createElement("form");
+    form.className = "form-stack";
+
+    const sorted = [...eligible].sort((a, b) => {
+      const aReading = a.status === READING_STATUS.READING ? 0 : 1;
+      const bReading = b.status === READING_STATUS.READING ? 0 : 1;
+      if (aReading !== bReading) return aReading - bReading;
+      return a.title.localeCompare(b.title, "pt-BR");
+    });
+
+    const bookField = this.#createSelectField(
+      "Livro lido *",
+      "bookId",
+      sorted.map((b) => ({
+        value: b.id,
+        label: `${b.title}${b.pages ? ` (${b.currentPage || 0}/${b.pages} págs.)` : ""}`,
+      })),
+      sorted[0].id
+    );
+
+    const row = document.createElement("div");
+    row.className = "form-row";
+    const pagesField = this.#createInputField("Páginas lidas *", "pagesDelta", "number", "20", true);
+    pagesField.querySelector("input").min = "1";
+    const dateField = this.#createInputField("Data da leitura *", "date", "date", getTodayIsoDate(), true);
+    row.append(pagesField, dateField);
+
+    const actions = this.#createFormActions("Salvar sessão");
+    form.append(bookField, row, actions);
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const fd = new FormData(form);
+      onSubmit({
+        bookId: fd.get("bookId"),
+        pagesDelta: Number.parseInt(String(fd.get("pagesDelta") || "0"), 10),
+        date: fd.get("date") || getTodayIsoDate(),
+      });
+    });
+
+    this.bodyEl.appendChild(form);
+  }
+
 }

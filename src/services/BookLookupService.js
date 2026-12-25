@@ -315,7 +315,83 @@ export class BookLookupService {
       return googleResults;
     }
 
-    return this.#searchOpenLibrary(query);
+    const openLibResults = await this.#searchOpenLibrary(query);
+    if (openLibResults.length > 0) {
+      return openLibResults;
+    }
+
+    return this.searchMangaJikan(query);
+  }
+
+  async searchMangaJikan(rawQuery, limit = LOOKUP_CONFIG.MAX_RESULTS) {
+    const query = sanitizeText(rawQuery);
+    if (!isNonEmptyText(query)) {
+      throw new Error("Digite o nome do mangá ou HQ para buscar.");
+    }
+    if (!LOOKUP_CONFIG.JIKAN_MANGA_API) {
+      return [];
+    }
+
+    const url = new URL(LOOKUP_CONFIG.JIKAN_MANGA_API);
+    url.searchParams.set("q", query);
+    url.searchParams.set("limit", String(limit));
+    url.searchParams.set("sfw", "true");
+
+    const payload = await this.#fetchJsonSafe(url.toString());
+    if (!payload || !Array.isArray(payload.data)) {
+      return [];
+    }
+
+    return payload.data
+      .map((item) => this.#mapJikanManga(item))
+      .filter((entry) => Boolean(entry.title));
+  }
+
+  #mapJikanManga(item) {
+    const title = sanitizeText(item?.title || item?.title_english || "");
+    const authors = Array.isArray(item?.authors)
+      ? item.authors
+          .map((a) => {
+            const raw = sanitizeText(a?.name || "");
+            if (raw.includes(",")) {
+              const [last, first] = raw.split(",").map((part) => part.trim());
+              return first ? `${first} ${last}` : raw;
+            }
+            return raw;
+          })
+          .filter(Boolean)
+      : [];
+
+    const coverUrl =
+      item?.images?.jpg?.large_image_url ||
+      item?.images?.webp?.large_image_url ||
+      item?.images?.jpg?.image_url ||
+      "";
+
+    const year = this.#extractYear(
+      item?.published?.prop?.from?.year || item?.published?.from || ""
+    );
+    const totalVolumes =
+      Number.isInteger(item?.volumes) && item.volumes > 0 ? item.volumes : null;
+    const rawSynopsis = sanitizeText(String(item?.synopsis || ""))
+      .replace(/\s*\[Written by MAL Rewrite\]/i, "")
+      .trim();
+
+    return {
+      title,
+      author: authors.slice(0, 2).join(", "),
+      year,
+      pages: null,
+      isbn: "",
+      coverUrl: coverUrl.replace(/^http:\/\//i, "https://"),
+      isFallbackCover: false,
+      seriesName: title,
+      seriesVolume: null,
+      seriesTotalVolumes: totalVolumes,
+      format: "manga",
+      notes: rawSynopsis.slice(0, 500),
+      source: "Jikan (MyAnimeList)",
+    };
   }
 
   async lookupByIsbn(rawIsbn) {

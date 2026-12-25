@@ -802,8 +802,170 @@ export class LibraryService {
     );
   }
 
+  /* ------------------------------------------------------------------------
+   * Catálogo Próprio de Tags (tags avulsas, cores, renomear e mesclar)
+   * ------------------------------------------------------------------------ */
+
+  #normalizeCatalogColor(color) {
+    const clean = sanitizeText(String(color || ""));
+    return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean.toLowerCase() : "#2f5249";
+  }
+
+  #getRawTagCatalog() {
+    const list = Array.isArray(this.settings?.tagCatalog) ? this.settings.tagCatalog : [];
+    const map = new Map();
+    for (const item of list) {
+      const name = sanitizeText(item?.name || "").slice(0, 32);
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, { name, color: this.#normalizeCatalogColor(item?.color) });
+      }
+    }
+    return [...map.values()];
+  }
+
+  #saveTagCatalog(entries) {
+    const latest = this.repository.loadSettings();
+    this.settings = {
+      ...latest,
+      tagCatalog: entries,
+      updatedAt: new Date().toISOString(),
+    };
+    this.repository.saveSettings(this.settings);
+  }
+
+  getTagCatalog() {
+    const catalog = this.#getRawTagCatalog();
+    const map = new Map();
+
+    for (const item of catalog) {
+      map.set(item.name.toLowerCase(), {
+        name: item.name,
+        color: item.color,
+        count: 0,
+        inCatalog: true,
+      });
+    }
+
+    for (const book of this.books) {
+      for (const tag of book.tags) {
+        const key = tag.toLowerCase();
+        const existing = map.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(key, { name: tag, color: null, count: 1, inCatalog: false });
+        }
+      }
+    }
+
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  }
+
+  getTagColorMap() {
+    const colorMap = new Map();
+    for (const item of this.#getRawTagCatalog()) {
+      colorMap.set(item.name.toLowerCase(), item.color);
+    }
+    return colorMap;
+  }
+
+  upsertCatalogTag({ name, color = "#2f5249" } = {}) {
+    const cleanName = sanitizeText(name).replace(/^#+/, "").slice(0, 32);
+    if (!cleanName) {
+      throw new Error("Informe um nome válido para a tag.");
+    }
+    const safeColor = this.#normalizeCatalogColor(color);
+    const current = this.#getRawTagCatalog();
+    const key = cleanName.toLowerCase();
+    const idx = current.findIndex((item) => item.name.toLowerCase() === key);
+
+    if (idx !== -1) {
+      current[idx] = { name: cleanName, color: safeColor };
+    } else {
+      current.push({ name: cleanName, color: safeColor });
+    }
+    current.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    this.#saveTagCatalog(current);
+    return { name: cleanName, color: safeColor };
+  }
+
+  renameOrMergeTag(oldName, newName, color = null) {
+    const cleanOld = sanitizeText(oldName).replace(/^#+/, "");
+    const cleanNew = sanitizeText(newName).replace(/^#+/, "").slice(0, 32);
+    if (!cleanOld || !cleanNew) {
+      throw new Error("Informe o nome atual e o novo nome da tag.");
+    }
+
+    const oldKey = cleanOld.toLowerCase();
+    const newKey = cleanNew.toLowerCase();
+
+    let affectedBooks = 0;
+    this.books = this.books.map((book) => {
+      if (!book.tags.some((t) => t.toLowerCase() === oldKey)) {
+        return book;
+      }
+      affectedBooks += 1;
+      const replaced = book.tags.map((t) => (t.toLowerCase() === oldKey ? cleanNew : t));
+      return book.withUpdates({ tags: normalizeTags(replaced) });
+    });
+    if (affectedBooks > 0) {
+      this.#persistBooks();
+    }
+
+    const catalog = this.#getRawTagCatalog();
+    const oldEntry = catalog.find((item) => item.name.toLowerCase() === oldKey);
+    const newEntry = catalog.find((item) => item.name.toLowerCase() === newKey);
+    const resolvedColor = color
+      ? this.#normalizeCatalogColor(color)
+      : newEntry?.color || oldEntry?.color || "#2f5249";
+
+    const filtered = catalog.filter(
+      (item) => item.name.toLowerCase() !== oldKey && item.name.toLowerCase() !== newKey
+    );
+    filtered.push({ name: cleanNew, color: resolvedColor });
+    filtered.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    this.#saveTagCatalog(filtered);
+
+    return { affectedBooks, merged: Boolean(newEntry && oldKey !== newKey), name: cleanNew };
+  }
+
+  deleteCatalogTag(name, { removeFromBooks = false } = {}) {
+    const clean = sanitizeText(name).replace(/^#+/, "");
+    if (!clean) return { affectedBooks: 0 };
+    const key = clean.toLowerCase();
+
+    const filtered = this.#getRawTagCatalog().filter(
+      (item) => item.name.toLowerCase() !== key
+    );
+    this.#saveTagCatalog(filtered);
+
+    let affectedBooks = 0;
+    if (removeFromBooks) {
+      this.books = this.books.map((book) => {
+        if (!book.tags.some((t) => t.toLowerCase() === key)) return book;
+        affectedBooks += 1;
+        return book.withUpdates({
+          tags: book.tags.filter((t) => t.toLowerCase() !== key),
+        });
+      });
+      if (affectedBooks > 0) {
+        this.#persistBooks();
+      }
+    }
+
+    return { affectedBooks };
+  }
+
   getTagSuggestions() {
     const seen = new Map();
+    for (const item of this.#getRawTagCatalog()) {
+      const key = item.name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.set(key, item.name);
+      }
+    }
     for (const book of this.books) {
       for (const tag of book.tags) {
         const key = tag.toLowerCase();
@@ -1039,9 +1201,126 @@ export class LibraryService {
       wishlistEstimatedCost: Math.round(wishlistEstimatedCost * 100) / 100,
       pricedOwnedCount,
       diary: this.getReadingDiaryStats(referenceYear),
+      financial: this.getFinancialSummary(referenceYear),
       categoryDistribution,
       topAuthors,
       topRatedBooks,
+    };
+  }
+
+  /* ------------------------------------------------------------------------
+   * Painel Financeiro do Acervo e Coleções
+   * ------------------------------------------------------------------------ */
+
+  getFinancialSummary(referenceYear = new Date().getFullYear()) {
+    const ownedBooks = this.books.filter((b) => !b.isWishlist);
+    let totalInvested = 0;
+    let pricedOwnedCount = 0;
+    let totalCoverValue = 0;
+    let comparedCoverSum = 0;
+    let comparedPaidSum = 0;
+    let comparedCount = 0;
+
+    const monthlyMap = new Map();
+    const yearlyMap = new Map();
+
+    for (const book of ownedBooks) {
+      const hasPaid = book.price !== null && book.price !== undefined;
+      const hasCover = book.coverPrice !== null && book.coverPrice !== undefined;
+
+      if (hasPaid) {
+        const paid = Number(book.price);
+        totalInvested += paid;
+        pricedOwnedCount += 1;
+
+        const refDate = String(book.purchasedAt || book.createdAt || "").slice(0, 10);
+        if (/^\d{4}-\d{2}/.test(refDate)) {
+          const ym = refDate.slice(0, 7);
+          const yr = refDate.slice(0, 4);
+          monthlyMap.set(ym, (monthlyMap.get(ym) || 0) + paid);
+          yearlyMap.set(yr, (yearlyMap.get(yr) || 0) + paid);
+        }
+      }
+
+      if (hasCover) {
+        totalCoverValue += Number(book.coverPrice);
+      } else if (hasPaid) {
+        totalCoverValue += Number(book.price);
+      }
+
+      if (hasPaid && hasCover) {
+        comparedCoverSum += Number(book.coverPrice);
+        comparedPaidSum += Number(book.price);
+        comparedCount += 1;
+      }
+    }
+
+    const totalSavings = Math.round((comparedCoverSum - comparedPaidSum) * 100) / 100;
+    const savingsPercentage =
+      comparedCoverSum > 0
+        ? Math.round(((comparedCoverSum - comparedPaidSum) / comparedCoverSum) * 100)
+        : 0;
+
+    const globalAvgPrice = pricedOwnedCount > 0 ? totalInvested / pricedOwnedCount : 0;
+
+    const seriesSummary = this.getSeriesSummary();
+    const seriesCostBreakdown = [];
+    let seriesMissingEstimatedCost = 0;
+
+    for (const series of seriesSummary) {
+      const missingCount = Array.isArray(series.missingVolumes) ? series.missingVolumes.length : 0;
+      if (missingCount === 0) continue;
+
+      const pricedInSeries = series.books.filter(
+        (b) => (b.price !== null && b.price !== undefined) || (b.coverPrice !== null && b.coverPrice !== undefined)
+      );
+      const unitEstimate =
+        pricedInSeries.length > 0
+          ? pricedInSeries.reduce((acc, b) => acc + Number(b.price ?? b.coverPrice ?? 0), 0) /
+            pricedInSeries.length
+          : globalAvgPrice;
+
+      const estimatedCost = Math.round(unitEstimate * missingCount * 100) / 100;
+      seriesMissingEstimatedCost += estimatedCost;
+      seriesCostBreakdown.push({
+        name: series.name,
+        missingCount,
+        unitEstimate: Math.round(unitEstimate * 100) / 100,
+        estimatedCost,
+      });
+    }
+
+    seriesCostBreakdown.sort((a, b) => b.estimatedCost - a.estimatedCost);
+
+    const monthlySpending = [...monthlyMap.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 6)
+      .reverse()
+      .map(([month, total]) => ({
+        month,
+        total: Math.round(total * 100) / 100,
+      }));
+
+    const yearlySpending = [...yearlyMap.entries()]
+      .sort(([a], [b]) => b.localeCompare(a))
+      .slice(0, 5)
+      .map(([year, total]) => ({
+        year,
+        total: Math.round(total * 100) / 100,
+      }));
+
+    return {
+      referenceYear,
+      totalInvested: Math.round(totalInvested * 100) / 100,
+      totalCoverValue: Math.round(totalCoverValue * 100) / 100,
+      comparedCount,
+      totalSavings,
+      savingsPercentage,
+      globalAvgPrice: Math.round(globalAvgPrice * 100) / 100,
+      seriesMissingEstimatedCost: Math.round(seriesMissingEstimatedCost * 100) / 100,
+      seriesCostBreakdown: seriesCostBreakdown.slice(0, 5),
+      monthlySpending,
+      yearlySpending,
     };
   }
 
@@ -1321,15 +1600,24 @@ export class LibraryService {
     this.categories = hydratedCategories;
     this.books = hydratedBooks;
 
-    if (settings && settings.annualGoal !== undefined) {
-      try {
-        const goal = normalizeAnnualGoal(settings.annualGoal);
-        const latest = this.repository.loadSettings();
-        this.settings = { ...latest, annualGoal: goal };
-        this.repository.saveSettings(this.settings);
-      } catch {
-        // Ignora meta inválida
+    if (settings && typeof settings === "object") {
+      const latest = this.repository.loadSettings();
+      const mergedSettings = { ...latest };
+      if (settings.annualGoal !== undefined) {
+        try {
+          mergedSettings.annualGoal = normalizeAnnualGoal(settings.annualGoal);
+        } catch {
+          // Ignora meta inválida
+        }
       }
+      if (Array.isArray(settings.tagCatalog)) {
+        mergedSettings.tagCatalog = settings.tagCatalog;
+      }
+      if (Array.isArray(settings.smartShelves)) {
+        mergedSettings.smartShelves = normalizeSmartShelves(settings.smartShelves);
+      }
+      this.settings = mergedSettings;
+      this.repository.saveSettings(this.settings);
     }
 
     this.#persistCategories();

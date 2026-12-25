@@ -52,6 +52,7 @@ export class Book {
     format = "",
     publisher = "",
     price = null,
+    coverPrice = null,
     purchasedAt = null,
     loan = null,
     quotes = [],
@@ -116,6 +117,7 @@ export class Book {
     this.format = VALID_FORMATS.has(cleanFormat) ? cleanFormat : "";
     this.publisher = sanitizeText(publisher).slice(0, 80);
     this.price = normalizePrice(price);
+    this.coverPrice = normalizePrice(coverPrice);
     this.purchasedAt = normalizeIsoDate(purchasedAt, "data de compra");
     this.loan = normalizeLoan({ status: normalizedStatus, loan });
     this.quotes = normalizeQuotes(quotes, normalizedPages);
@@ -245,6 +247,7 @@ export class Book {
       format: this.format,
       publisher: this.publisher,
       price: this.price,
+      coverPrice: this.coverPrice,
       purchasedAt: this.purchasedAt,
       loan: { ...this.loan },
       quotes: this.quotes.map((quote) => ({ ...quote })),

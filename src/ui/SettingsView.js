@@ -32,6 +32,7 @@ export class SettingsView {
     this.modal = deps.modalManager;
     this.onDataImported = deps.onDataImported;
     this.onGoalUpdated = deps.onGoalUpdated;
+    this.onTagsUpdated = deps.onTagsUpdated || null;
     this.onLoadSamples = deps.onLoadSamples;
     this.onOpenShareModal = deps.onOpenShareModal;
     this.onOpenCloudSyncModal = deps.onOpenCloudSyncModal;
@@ -68,6 +69,7 @@ export class SettingsView {
 
     const tabDefs = [
       ["backup", "Backup & Dados"],
+      ["tags", "Catálogo de Tags"],
       ["preferences", "Preferências"],
       ["shortcuts", "Atalhos & Ajuda"],
     ];
@@ -100,6 +102,9 @@ export class SettingsView {
   }
 
   #buildTabBody(tabId, refreshTab) {
+    if (tabId === "tags") {
+      return this.#buildTagsTab(refreshTab);
+    }
     if (tabId === "preferences") {
       return this.#buildPreferencesTab(refreshTab);
     }
@@ -286,6 +291,165 @@ export class SettingsView {
   /* ------------------------------------------------------------------------
      Aba 2: Preferências, Aparência, Meta Anual & Armazenamento
      ------------------------------------------------------------------------ */
+
+  /* ------------------------------------------------------------------------
+   * Aba: Catálogo Próprio de Tags (avulsas, cores, renomear e mesclar)
+   * ------------------------------------------------------------------------ */
+
+  #buildTagsTab(refreshTab) {
+    const container = document.createElement("div");
+    container.className = "form-stack";
+
+    const createSection = document.createElement("section");
+    createSection.className = "settings-card settings-card--highlight";
+
+    const createTitle = document.createElement("strong");
+    createTitle.className = "settings-card__title";
+    createTitle.textContent = "Criar Tag no Catálogo";
+
+    const createDesc = document.createElement("p");
+    createDesc.className = "lookup-feedback";
+    createDesc.textContent =
+      "Tags salvas aqui ficam sempre disponíveis ao cadastrar ou editar livros (mesmo sem nenhum livro usando ainda) e sincronizam com a nuvem.";
+
+    const createForm = document.createElement("form");
+    createForm.className = "lookup-bar";
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "input";
+    nameInput.placeholder = "Ex.: mangá, capa dura, favorito";
+    nameInput.maxLength = 32;
+    nameInput.required = true;
+
+    const colorInput = document.createElement("input");
+    colorInput.type = "color";
+    colorInput.className = "color-input";
+    colorInput.value = "#2f5249";
+    colorInput.title = "Cor da tag";
+    colorInput.setAttribute("aria-label", "Cor da tag");
+
+    const addBtn = document.createElement("button");
+    addBtn.type = "submit";
+    addBtn.className = "btn btn--primary btn--sm";
+    addBtn.textContent = "+ Adicionar";
+
+    createForm.append(nameInput, colorInput, addBtn);
+    createForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      try {
+        this.service.upsertCatalogTag({
+          name: nameInput.value,
+          color: colorInput.value,
+        });
+        this.onTagsUpdated?.();
+        this.modal.showToast(`Tag "#${nameInput.value.trim()}" salva no catálogo!`);
+        refreshTab();
+      } catch (err) {
+        this.modal.showToast(err.message, "error");
+      }
+    });
+
+    createSection.append(createTitle, createDesc, createForm);
+    container.appendChild(createSection);
+
+    const listSection = document.createElement("section");
+    listSection.className = "settings-card";
+
+    const catalog = this.service.getTagCatalog();
+    const listTitle = document.createElement("strong");
+    listTitle.className = "settings-card__title";
+    listTitle.textContent = `Tags cadastradas (${catalog.length})`;
+    listSection.appendChild(listTitle);
+
+    if (catalog.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "lookup-feedback";
+      empty.textContent = "Nenhuma tag cadastrada ainda. Crie sua primeira tag acima.";
+      listSection.appendChild(empty);
+    } else {
+      const listEl = document.createElement("div");
+      listEl.className = "tag-catalog-list";
+
+      for (const item of catalog) {
+        const row = document.createElement("div");
+        row.className = "tag-catalog-row";
+
+        const info = document.createElement("div");
+        info.className = "tag-catalog-row__info";
+
+        const dot = document.createElement("span");
+        dot.className = "category-item__dot";
+        dot.style.backgroundColor = item.color || "#9a9186";
+
+        const nameEl = document.createElement("strong");
+        nameEl.textContent = `#${item.name}`;
+
+        const countEl = document.createElement("span");
+        countEl.className = "book-card__meta";
+        countEl.textContent = `(${item.count} ${item.count === 1 ? "livro" : "livros"})`;
+
+        info.append(dot, nameEl, countEl);
+
+        const actions = document.createElement("div");
+        actions.className = "tag-catalog-row__actions";
+
+        const rowColor = document.createElement("input");
+        rowColor.type = "color";
+        rowColor.className = "color-input color-input--sm";
+        rowColor.value = item.color || "#2f5249";
+        rowColor.title = "Alterar cor da tag";
+        rowColor.addEventListener("change", () => {
+          this.service.upsertCatalogTag({ name: item.name, color: rowColor.value });
+          this.onTagsUpdated?.();
+          dot.style.backgroundColor = rowColor.value;
+          this.modal.showToast(`Cor da tag "#${item.name}" atualizada.`);
+        });
+
+        const renameBtn = this.#createBtn("Renomear / Mesclar", "btn btn--ghost btn--sm", () => {
+          const next = window.prompt(
+            `Novo nome para "#${item.name}" (se já existir outra tag com esse nome, elas serão mescladas em todos os livros):`,
+            item.name
+          );
+          if (!next || next.trim() === item.name) return;
+          try {
+            const res = this.service.renameOrMergeTag(item.name, next, rowColor.value);
+            this.onTagsUpdated?.();
+            this.modal.showToast(
+              res.merged
+                ? `Tags mescladas em "#${res.name}" (${res.affectedBooks} livro(s) atualizado(s))!`
+                : `Tag renomeada para "#${res.name}" (${res.affectedBooks} livro(s) atualizado(s)).`
+            );
+            refreshTab();
+          } catch (err) {
+            this.modal.showToast(err.message, "error");
+          }
+        });
+
+        const delBtn = this.#createBtn("Remover", "icon-btn icon-btn--danger", () => {
+          const removeBooks =
+            item.count > 0
+              ? window.confirm(
+                  `Remover "#${item.name}" também dos ${item.count} livro(s) que a usam?\nOK = remover de tudo | Cancelar = tirar só do catálogo`
+                )
+              : false;
+          this.service.deleteCatalogTag(item.name, { removeFromBooks: removeBooks });
+          this.onTagsUpdated?.();
+          this.modal.showToast(`Tag "#${item.name}" removida.`);
+          refreshTab();
+        });
+
+        actions.append(rowColor, renameBtn, delBtn);
+        row.append(info, actions);
+        listEl.appendChild(row);
+      }
+
+      listSection.appendChild(listEl);
+    }
+
+    container.appendChild(listSection);
+    return container;
+  }
 
   #buildPreferencesTab(refreshTab) {
     const container = document.createElement("div");

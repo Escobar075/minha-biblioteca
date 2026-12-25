@@ -58,6 +58,10 @@ export class StatsView {
 
     this.container.appendChild(grid);
 
+    if (stats.financial) {
+      this.container.appendChild(this.#createFinancialPanel(stats.financial));
+    }
+
     if (stats.diary) {
       this.container.appendChild(this.#createReadingDiaryPanel(stats.diary));
     }
@@ -65,6 +69,122 @@ export class StatsView {
     if (stats.categoryDistribution.length > 0) {
       this.container.appendChild(this.#createCategoryDistribution(stats.categoryDistribution));
     }
+  }
+
+  #createFinancialPanel(fin) {
+    const hasAnyData =
+      fin.totalInvested > 0 ||
+      fin.totalCoverValue > 0 ||
+      fin.seriesMissingEstimatedCost > 0;
+    if (!hasAnyData) {
+      return document.createDocumentFragment();
+    }
+
+    const section = document.createElement("div");
+    section.className = "stats-distribution";
+    section.style.marginBottom = "var(--space-4)";
+
+    const header = document.createElement("div");
+    header.className = "stat-card__top";
+    const title = document.createElement("div");
+    title.className = "stat-card__label";
+    title.textContent = "Painel Financeiro do Acervo & Coleções";
+
+    const summary = document.createElement("span");
+    summary.className = "stat-card__hint";
+    summary.textContent =
+      fin.comparedCount > 0 && fin.totalSavings > 0
+        ? `Economia vs. preço de capa: ${formatCurrencyBrl(fin.totalSavings)} (-${fin.savingsPercentage}%)`
+        : fin.globalAvgPrice > 0
+          ? `Preço médio por livro: ${formatCurrencyBrl(fin.globalAvgPrice)}`
+          : "";
+    header.append(title, summary);
+    section.appendChild(header);
+
+    const kpiRow = document.createElement("div");
+    kpiRow.className = "financial-kpi-row";
+
+    const addKpi = (lbl, val, sub) => {
+      const box = document.createElement("div");
+      box.className = "financial-kpi";
+      const l = document.createElement("span");
+      l.className = "details-item__label";
+      l.textContent = lbl;
+      const v = document.createElement("strong");
+      v.textContent = val;
+      const s = document.createElement("span");
+      s.className = "book-card__meta";
+      s.textContent = sub;
+      box.append(l, v, s);
+      kpiRow.appendChild(box);
+    };
+
+    addKpi(
+      "Total Investido",
+      formatCurrencyBrl(fin.totalInvested),
+      fin.totalCoverValue > fin.totalInvested
+        ? `Preço de capa: ${formatCurrencyBrl(fin.totalCoverValue)}`
+        : "Valor pago no acervo"
+    );
+
+    addKpi(
+      "Economia Acumulada",
+      fin.comparedCount > 0 ? formatCurrencyBrl(Math.max(0, fin.totalSavings)) : "—",
+      fin.comparedCount > 0
+        ? `${fin.savingsPercentage}% abaixo do preço de capa (${fin.comparedCount} livros)`
+        : "Preencha o preço de capa para comparar"
+    );
+
+    addKpi(
+      "Para Completar Séries",
+      formatCurrencyBrl(fin.seriesMissingEstimatedCost),
+      fin.seriesCostBreakdown.length > 0
+        ? `${fin.seriesCostBreakdown.length} coleção(ões) com volumes faltantes`
+        : "Nenhuma coleção incompleta estimada"
+    );
+
+    section.appendChild(kpiRow);
+
+    if (fin.monthlySpending.length > 0) {
+      const mWrap = document.createElement("div");
+      mWrap.className = "financial-bars";
+      const mTitle = document.createElement("div");
+      mTitle.className = "details-item__label";
+      mTitle.textContent = "Gastos recentes por mês";
+      mWrap.appendChild(mTitle);
+
+      const maxVal = Math.max(...fin.monthlySpending.map((m) => m.total), 1);
+      for (const m of fin.monthlySpending) {
+        const row = document.createElement("div");
+        row.className = "financial-bar-row";
+        const lbl = document.createElement("span");
+        lbl.textContent = m.month;
+        const track = document.createElement("div");
+        track.className = "reading-progress__track";
+        const fill = document.createElement("div");
+        fill.className = "reading-progress__fill";
+        fill.style.width = `${Math.max(6, Math.round((m.total / maxVal) * 100))}%`;
+        track.appendChild(fill);
+        const amt = document.createElement("strong");
+        amt.textContent = formatCurrencyBrl(m.total);
+        row.append(lbl, track, amt);
+        mWrap.appendChild(row);
+      }
+      section.appendChild(mWrap);
+    }
+
+    if (fin.seriesCostBreakdown.length > 0) {
+      const sWrap = document.createElement("div");
+      sWrap.className = "book-card__meta";
+      sWrap.style.marginTop = "0.5rem";
+      const parts = fin.seriesCostBreakdown.map(
+        (s) => `${s.name} (${s.missingCount} falt.): ~${formatCurrencyBrl(s.estimatedCost)}`
+      );
+      sWrap.textContent = `Estimativa por coleção: ${parts.join(" • ")}`;
+      section.appendChild(sWrap);
+    }
+
+    return section;
   }
 
   #createReadingDiaryPanel(diary) {
@@ -85,7 +205,20 @@ export class StatsView {
       diary.avgPagesPerDay > 0 ? `${diary.avgPagesPerDay} págs./dia` : "atualize páginas para calcular"
     }`;
 
-    header.append(title, metrics);
+    const rightWrap = document.createElement("div");
+    rightWrap.className = "sync-action-bar";
+    rightWrap.appendChild(metrics);
+
+    if (typeof this.handlers.onLogReadingSession === "function") {
+      const logBtn = document.createElement("button");
+      logBtn.type = "button";
+      logBtn.className = "btn btn--secondary btn--sm";
+      logBtn.textContent = "+ Registrar sessão";
+      logBtn.addEventListener("click", () => this.handlers.onLogReadingSession());
+      rightWrap.appendChild(logBtn);
+    }
+
+    header.append(title, rightWrap);
     section.appendChild(header);
 
     const heatmap = document.createElement("div");

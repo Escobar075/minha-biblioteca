@@ -31,6 +31,7 @@ import { SettingsView } from "./ui/SettingsView.js";
 import { StatsView } from "./ui/StatsView.js";
 import { ThemeManager } from "./ui/ThemeManager.js";
 import { renderAnnualRecapPng } from "./utils/AnnualRecapRenderer.js";
+import { renderQuoteCardPng } from "./utils/QuoteCardRenderer.js";
 import { parsePublicationCode } from "./utils/validators.js";
 
 /**
@@ -270,6 +271,7 @@ class LibraryApp {
         this.modal.showToast(toastMessage);
       },
       onGoalUpdated: () => this.#renderStats(),
+      onTagsUpdated: () => this.#render(),
       onLoadSamples: () => this.#loadSampleBooks(),
       onOpenShareModal: () => void this.authView.openShareModal(),
       onOpenCloudSyncModal: () => this.cloudSyncView.openModal(),
@@ -304,6 +306,7 @@ class LibraryApp {
       onEditGoal: () => this.#openGoalModal(),
       onSelectCategory: (categoryId) => this.#selectCategory(categoryId),
       onDownloadRecap: () => void this.#downloadAnnualRecapPng(),
+      onLogReadingSession: () => this.#openReadingSessionModal(),
     });
 
     this.seriesView = new SeriesView(this.elements.seriesContainer, {
@@ -652,12 +655,23 @@ class LibraryApp {
     label.textContent = "Tags:";
     bar.appendChild(label);
 
+    const tagColors = this.service.getTagColorMap();
     for (const item of tags) {
       const isSelected = this.uiState.activeTag.toLowerCase() === item.name.toLowerCase();
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = `tag-chip${isSelected ? " is-active" : ""}`;
-      btn.textContent = `#${item.name} (${item.count})`;
+      const customColor = tagColors.get(item.name.toLowerCase());
+      if (customColor && !isSelected) {
+        btn.style.borderColor = customColor;
+        const dot = document.createElement("span");
+        dot.className = "category-item__dot";
+        dot.style.backgroundColor = customColor;
+        dot.style.marginRight = "4px";
+        btn.append(dot, document.createTextNode(`#${item.name} (${item.count})`));
+      } else {
+        btn.textContent = `#${item.name} (${item.count})`;
+      }
       btn.addEventListener("click", () => this.#toggleTagFilter(item.name));
       bar.appendChild(btn);
     }
@@ -895,6 +909,7 @@ class LibraryApp {
         }
         return this.lookupService.search(query);
       },
+      onLookupManga: (query) => this.lookupService.searchMangaJikan(query),
       onStartScan: (container, callbacks) => this.scanner.start(container, callbacks),
       onStopScan: () => this.scanner.stop(),
       onSubmit: (formData) => {
@@ -936,6 +951,7 @@ class LibraryApp {
         }
         return this.lookupService.search(query);
       },
+      onLookupManga: (query) => this.lookupService.searchMangaJikan(query),
       onStartScan: (container, callbacks) => this.scanner.start(container, callbacks),
       onStopScan: () => this.scanner.stop(),
       onSubmit: (formData) => {
@@ -998,6 +1014,8 @@ class LibraryApp {
           this.modal.showToast("Citação salva.");
         });
       },
+      onDownloadQuoteCard: (bookObj, quoteObj) =>
+        void this.#downloadQuoteCardPng(bookObj, quoteObj),
       onDeleteQuote: (id, quoteId) => {
         this.#runAction(() => {
           this.service.deleteQuote(id, quoteId);
@@ -1313,6 +1331,54 @@ class LibraryApp {
         });
       },
     });
+  }
+
+  #openReadingSessionModal() {
+    this.modal.openReadingSessionModal({
+      books: this.service.getAllBooks(),
+      onSubmit: ({ bookId, pagesDelta, date }) => {
+        this.#runAction(() => {
+          this.service.addReadingSession(bookId, { date, pagesDelta });
+          this.modal.close();
+          this.#render();
+          this.modal.showToast(`Sessão registrada: +${pagesDelta} página(s) no Diário de Leitura!`);
+        });
+      },
+    });
+  }
+
+  async #downloadQuoteCardPng(book, quote) {
+    try {
+      const siteCfg = this.siteConfigService.getConfig();
+      const computed = getComputedStyle(document.documentElement);
+      const blob = await renderQuoteCardPng({
+        text: quote.text,
+        page: quote.page,
+        bookTitle: book.title,
+        bookAuthor: book.author,
+        brandTitle: siteCfg.brandTitle || "Minha Biblioteca",
+        accentPrimary: computed.getPropertyValue("--color-accent-primary").trim() || "#2f5249",
+        accentWarm: computed.getPropertyValue("--color-accent-warm").trim() || "#b85d3b",
+      });
+      const slug = book.title
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 32);
+      const result = await this.shareService.shareImageBlob({
+        blob,
+        filename: `citacao-${slug || "livro"}.png`,
+        title: `Citação de ${book.title}`,
+        text: `"${quote.text}" — ${book.author}`,
+      });
+      if (result.method === "native") {
+        this.modal.showToast("Card da citação compartilhado!");
+      } else if (result.method === "download") {
+        this.modal.showToast("Card da citação baixado em PNG!");
+      }
+    } catch (error) {
+      this.modal.showToast(error.message || "Falha ao gerar card da citação.", "error");
+    }
   }
 
   #runAction(action) {
