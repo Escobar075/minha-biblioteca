@@ -110,4 +110,65 @@ describe("Evoluções v4.3: Catálogo de Tags, Jikan Mangás, Financeiro e Diár
     assert.equal(diary.currentStreak, 2);
     assert.equal(diary.avgPagesPerDay, 40);
   });
+
+  it("usa fallback da AniList API quando a Jikan falha ou retorna vazio", async () => {
+    const mockFetch = async (url) => {
+      if (String(url).includes("graphql.anilist.co")) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              Page: {
+                media: [
+                  {
+                    title: { english: "Vagabond", romaji: "Vagabond" },
+                    volumes: 37,
+                    startDate: { year: 1998 },
+                    coverImage: { extraLarge: "https://s4.anilist.co/vagabond.jpg" },
+                    description: "<b>Miyamoto Musashi</b> em busca do caminho da espada.",
+                    staff: {
+                      edges: [{ role: "Story & Art", node: { name: { full: "Takehiko Inoue" } } }],
+                    },
+                  },
+                ],
+              },
+            },
+          }),
+        };
+      }
+      return { ok: false };
+    };
+
+    const lookup = new BookLookupService(mockFetch);
+    const results = await lookup.searchManga("Vagabond");
+    assert.equal(results.length, 1);
+    assert.equal(results[0].title, "Vagabond");
+    assert.equal(results[0].author, "Takehiko Inoue");
+    assert.equal(results[0].seriesTotalVolumes, 37);
+    assert.equal(results[0].source, "AniList");
+    assert.equal(results[0].notes.includes("<b>"), false);
+  });
+
+  it("consolida gastos anuais (yearlySpending) no painel financeiro", () => {
+    const service = new LibraryService(createMemoryRepo());
+    service.addBook({
+      title: "Livro 2025",
+      author: "Autor",
+      price: 40,
+      purchasedAt: "2025-11-10",
+    });
+    service.addBook({
+      title: "Livro 2026",
+      author: "Autor",
+      price: 60,
+      purchasedAt: "2026-03-15",
+    });
+
+    const fin = service.getFinancialSummary(2026);
+    assert.equal(fin.yearlySpending.length, 2);
+    assert.equal(fin.yearlySpending[0].year, "2026");
+    assert.equal(fin.yearlySpending[0].total, 60);
+    assert.equal(fin.yearlySpending[1].year, "2025");
+    assert.equal(fin.yearlySpending[1].total, 40);
+  });
 });

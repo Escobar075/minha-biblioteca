@@ -320,7 +320,15 @@ export class BookLookupService {
       return openLibResults;
     }
 
-    return this.searchMangaJikan(query);
+    return this.searchManga(query);
+  }
+
+  async searchManga(rawQuery, limit = LOOKUP_CONFIG.MAX_RESULTS) {
+    const jikanResults = await this.searchMangaJikan(rawQuery, limit);
+    if (jikanResults.length > 0) {
+      return jikanResults;
+    }
+    return this.searchMangaAniList(rawQuery, limit);
   }
 
   async searchMangaJikan(rawQuery, limit = LOOKUP_CONFIG.MAX_RESULTS) {
@@ -394,6 +402,100 @@ export class BookLookupService {
     };
   }
 
+  async searchMangaAniList(rawQuery, limit = LOOKUP_CONFIG.MAX_RESULTS) {
+    const query = sanitizeText(rawQuery);
+    if (!isNonEmptyText(query)) {
+      throw new Error("Digite o nome do mangá ou HQ para buscar.");
+    }
+    if (!LOOKUP_CONFIG.ANILIST_GRAPHQL_API) {
+      return [];
+    }
+
+    const gql = `
+      query ($search: String, $perPage: Int) {
+        Page(page: 1, perPage: $perPage) {
+          media(search: $search, type: MANGA, isAdult: false) {
+            title { romaji english native }
+            volumes
+            startDate { year }
+            coverImage { extraLarge large }
+            description(asHtml: false)
+            staff(perPage: 4) {
+              edges {
+                role
+                node { name { full } }
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const controller = new AbortController();
+    const timeoutId = globalThis.setTimeout(
+      () => controller.abort(),
+      LOOKUP_CONFIG.REQUEST_TIMEOUT_MS
+    );
+
+    try {
+      const response = await this.fetch(LOOKUP_CONFIG.ANILIST_GRAPHQL_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ query: gql, variables: { search: query, perPage: limit } }),
+        signal: controller.signal,
+      });
+      if (!response.ok) return [];
+      const payload = await response.json();
+      const mediaList = payload?.data?.Page?.media;
+      if (!Array.isArray(mediaList)) return [];
+      return mediaList
+        .map((item) => this.#mapAniListManga(item))
+        .filter((entry) => Boolean(entry.title));
+    } catch {
+      return [];
+    } finally {
+      globalThis.clearTimeout(timeoutId);
+    }
+  }
+
+  #mapAniListManga(item) {
+    const title = sanitizeText(
+      item?.title?.english || item?.title?.romaji || item?.title?.native || ""
+    );
+    const staffEdges = Array.isArray(item?.staff?.edges) ? item.staff.edges : [];
+    const authors = [];
+    for (const edge of staffEdges) {
+      const fullName = sanitizeText(edge?.node?.name?.full || "");
+      if (fullName && !authors.includes(fullName)) {
+        authors.push(fullName);
+      }
+    }
+
+    const coverUrl = item?.coverImage?.extraLarge || item?.coverImage?.large || "";
+    const year = this.#extractYear(item?.startDate?.year || "");
+    const totalVolumes =
+      Number.isInteger(item?.volumes) && item.volumes > 0 ? item.volumes : null;
+    const rawSynopsis = sanitizeText(
+      String(item?.description || "").replace(/<[^>]+>/g, " ")
+    );
+
+    return {
+      title,
+      author: authors.slice(0, 2).join(", "),
+      year,
+      pages: null,
+      isbn: "",
+      coverUrl: coverUrl.replace(/^http:\/\//i, "https://"),
+      isFallbackCover: false,
+      seriesName: title,
+      seriesVolume: null,
+      seriesTotalVolumes: totalVolumes,
+      format: "manga",
+      notes: rawSynopsis.slice(0, 500),
+      source: "AniList",
+    };
+  }
+
   async lookupByIsbn(rawIsbn) {
     const cleanIsbn = stripIsbn(rawIsbn);
     if (!isLikelyIsbn(cleanIsbn)) {
@@ -464,11 +566,38 @@ export class BookLookupService {
     }
 
     const merged = this.#mergeCandidates(candidates, parsed.formatted);
-    return {
+    let enriched = {
       ...merged,
       isbn: parsed.formatted,
       seriesVolume: parsed.volume ?? merged.seriesVolume ?? null,
     };
+
+    const needsEnrichment =
+      !enriched.coverUrl ||
+      enriched.coverUrl.includes("default=false") ||
+      !enriched.seriesTotalVolumes;
+    const lookupTitle = enriched.seriesName || enriched.title;
+    if (needsEnrichment && lookupTitle) {
+      try {
+        const mangaMatches = await this.searchManga(lookupTitle, 1);
+        const top = mangaMatches[0];
+        if (top) {
+          enriched = {
+            ...enriched,
+            coverUrl:
+              !enriched.coverUrl || enriched.coverUrl.includes("default=false")
+                ? top.coverUrl || enriched.coverUrl
+                : enriched.coverUrl,
+            seriesTotalVolumes: enriched.seriesTotalVolumes ?? top.seriesTotalVolumes ?? null,
+            notes: enriched.notes || top.notes || "",
+          };
+        }
+      } catch {
+        // Mantém os metadados encontrados via Google Books / Open Library
+      }
+    }
+
+    return enriched;
   }
 
   #mergeCandidates(candidates, requestedIsbn) {

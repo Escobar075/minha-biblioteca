@@ -16,6 +16,7 @@ export class StatsView {
   constructor(container, handlers) {
     this.container = container;
     this.handlers = handlers;
+    this.financialPeriod = "monthly";
   }
 
   render(stats) {
@@ -145,31 +146,74 @@ export class StatsView {
 
     section.appendChild(kpiRow);
 
-    if (fin.monthlySpending.length > 0) {
+    const hasMonthly = Array.isArray(fin.monthlySpending) && fin.monthlySpending.length > 0;
+    const hasYearly = Array.isArray(fin.yearlySpending) && fin.yearlySpending.length > 0;
+    if (hasMonthly || hasYearly) {
       const mWrap = document.createElement("div");
       mWrap.className = "financial-bars";
+
+      const mHeader = document.createElement("div");
+      mHeader.className = "stat-card__top";
+
       const mTitle = document.createElement("div");
       mTitle.className = "details-item__label";
-      mTitle.textContent = "Gastos recentes por mês";
-      mWrap.appendChild(mTitle);
 
-      const maxVal = Math.max(...fin.monthlySpending.map((m) => m.total), 1);
-      for (const m of fin.monthlySpending) {
-        const row = document.createElement("div");
-        row.className = "financial-bar-row";
-        const lbl = document.createElement("span");
-        lbl.textContent = m.month;
-        const track = document.createElement("div");
-        track.className = "reading-progress__track";
-        const fill = document.createElement("div");
-        fill.className = "reading-progress__fill";
-        fill.style.width = `${Math.max(6, Math.round((m.total / maxVal) * 100))}%`;
-        track.appendChild(fill);
-        const amt = document.createElement("strong");
-        amt.textContent = formatCurrencyBrl(m.total);
-        row.append(lbl, track, amt);
-        mWrap.appendChild(row);
-      }
+      const toggleGroup = document.createElement("div");
+      toggleGroup.className = "view-toggle";
+      toggleGroup.setAttribute("role", "group");
+      toggleGroup.setAttribute("aria-label", "Período de gastos");
+
+      const btnMonthly = document.createElement("button");
+      btnMonthly.type = "button";
+      btnMonthly.className = "view-toggle__btn";
+      btnMonthly.textContent = "Mensal";
+
+      const btnYearly = document.createElement("button");
+      btnYearly.type = "button";
+      btnYearly.className = "view-toggle__btn";
+      btnYearly.textContent = "Anual";
+
+      const rowsContainer = document.createElement("div");
+      rowsContainer.className = "financial-bars";
+
+      const renderPeriod = (period) => {
+        this.financialPeriod = period === "yearly" && hasYearly ? "yearly" : "monthly";
+        const isYearly = this.financialPeriod === "yearly";
+
+        mTitle.textContent = isYearly ? "Gastos consolidados por ano" : "Gastos recentes por mês";
+        btnMonthly.classList.toggle("is-active", !isYearly);
+        btnMonthly.setAttribute("aria-pressed", String(!isYearly));
+        btnYearly.classList.toggle("is-active", isYearly);
+        btnYearly.setAttribute("aria-pressed", String(isYearly));
+
+        rowsContainer.replaceChildren();
+        const entries = isYearly ? fin.yearlySpending : fin.monthlySpending;
+        const maxVal = Math.max(...entries.map((entry) => entry.total), 1);
+
+        for (const entry of entries) {
+          const row = document.createElement("div");
+          row.className = "financial-bar-row";
+          const lbl = document.createElement("span");
+          lbl.textContent = isYearly ? entry.year : entry.month;
+          const track = document.createElement("div");
+          track.className = "reading-progress__track";
+          const fill = document.createElement("div");
+          fill.className = "reading-progress__fill";
+          fill.style.width = `${Math.max(6, Math.round((entry.total / maxVal) * 100))}%`;
+          track.appendChild(fill);
+          const amt = document.createElement("strong");
+          amt.textContent = formatCurrencyBrl(entry.total);
+          row.append(lbl, track, amt);
+          rowsContainer.appendChild(row);
+        }
+      };
+
+      btnMonthly.addEventListener("click", () => renderPeriod("monthly"));
+      btnYearly.addEventListener("click", () => renderPeriod("yearly"));
+      toggleGroup.append(btnMonthly, btnYearly);
+      mHeader.append(mTitle, toggleGroup);
+      mWrap.append(mHeader, rowsContainer);
+      renderPeriod(this.financialPeriod);
       section.appendChild(mWrap);
     }
 

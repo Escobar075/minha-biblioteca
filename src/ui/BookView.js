@@ -23,6 +23,7 @@ export class BookView {
     totalFilteredCount = books.length,
     batchSize = 24,
     categoriesById,
+    tagColors = new Map(),
     viewMode,
     hasAnyBookInLibrary,
     activeTag = "",
@@ -100,7 +101,7 @@ export class BookView {
 
     for (const book of books) {
       const category = book.categoryId ? categoriesById.get(book.categoryId) : null;
-      wrapper.appendChild(this.#createBookCard(book, category, viewMode, activeTag, selectionMode, selectedBookIds.has(book.id)));
+      wrapper.appendChild(this.#createBookCard(book, category, viewMode, activeTag, selectionMode, selectedBookIds.has(book.id), tagColors));
     }
 
     fragment.appendChild(wrapper);
@@ -156,7 +157,7 @@ export class BookView {
     return bar;
   }
 
-  #createBookCard(book, category, viewMode, activeTag, selectionMode = false, isSelected = false) {
+  #createBookCard(book, category, viewMode, activeTag, selectionMode = false, isSelected = false, tagColors = new Map()) {
     const isList = viewMode === "list";
     const isOverdue = book.isOverdueLoan();
     const article = document.createElement("article");
@@ -272,7 +273,7 @@ export class BookView {
     }
 
     if (book.tags.length > 0) {
-      infoBlock.appendChild(this.#createTagList(book.tags, activeTag));
+      infoBlock.appendChild(this.#createTagList(book.tags, activeTag, tagColors));
     }
 
     const meta = document.createElement("div");
@@ -331,7 +332,7 @@ export class BookView {
     return article;
   }
 
-  #createTagList(tags, activeTag) {
+  #createTagList(tags, activeTag, tagColors = new Map()) {
     const list = document.createElement("div");
     list.className = "tag-list";
 
@@ -342,7 +343,18 @@ export class BookView {
       chip.type = "button";
       const isSelected = normalizedActive === tag.toLowerCase();
       chip.className = `tag-chip${isSelected ? " is-active" : ""}`;
-      chip.textContent = `#${tag}`;
+      const customColor = tagColors?.get?.(tag.toLowerCase());
+      if (customColor && !isSelected) {
+        chip.style.borderColor = customColor;
+        const dot = document.createElement("span");
+        dot.className = "category-item__dot";
+        dot.style.backgroundColor = customColor;
+        dot.style.marginRight = "4px";
+        dot.setAttribute("aria-hidden", "true");
+        chip.append(dot, document.createTextNode(`#${tag}`));
+      } else {
+        chip.textContent = `#${tag}`;
+      }
       chip.title = isSelected ? "Limpar filtro de tag" : `Filtrar pela tag #${tag}`;
       chip.addEventListener("click", () => {
         if (typeof this.handlers.onSelectTag === "function") {

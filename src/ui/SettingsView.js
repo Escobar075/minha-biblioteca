@@ -407,36 +407,11 @@ export class SettingsView {
         });
 
         const renameBtn = this.#createBtn("Renomear / Mesclar", "btn btn--ghost btn--sm", () => {
-          const next = window.prompt(
-            `Novo nome para "#${item.name}" (se já existir outra tag com esse nome, elas serão mescladas em todos os livros):`,
-            item.name
-          );
-          if (!next || next.trim() === item.name) return;
-          try {
-            const res = this.service.renameOrMergeTag(item.name, next, rowColor.value);
-            this.onTagsUpdated?.();
-            this.modal.showToast(
-              res.merged
-                ? `Tags mescladas em "#${res.name}" (${res.affectedBooks} livro(s) atualizado(s))!`
-                : `Tag renomeada para "#${res.name}" (${res.affectedBooks} livro(s) atualizado(s)).`
-            );
-            refreshTab();
-          } catch (err) {
-            this.modal.showToast(err.message, "error");
-          }
+          this.#openRenameTagForm(item, rowColor.value);
         });
 
         const delBtn = this.#createBtn("Remover", "icon-btn icon-btn--danger", () => {
-          const removeBooks =
-            item.count > 0
-              ? window.confirm(
-                  `Remover "#${item.name}" também dos ${item.count} livro(s) que a usam?\nOK = remover de tudo | Cancelar = tirar só do catálogo`
-                )
-              : false;
-          this.service.deleteCatalogTag(item.name, { removeFromBooks: removeBooks });
-          this.onTagsUpdated?.();
-          this.modal.showToast(`Tag "#${item.name}" removida.`);
-          refreshTab();
+          this.#openDeleteTagDialog(item);
         });
 
         actions.append(rowColor, renameBtn, delBtn);
@@ -449,6 +424,135 @@ export class SettingsView {
 
     container.appendChild(listSection);
     return container;
+  }
+
+  #openRenameTagForm(item, initialColor) {
+    const form = document.createElement("form");
+    form.className = "form-stack";
+
+    const intro = document.createElement("p");
+    intro.className = "lookup-feedback";
+    intro.textContent =
+      "Informe o novo nome da tag. Se já existir outra tag com esse nome, ambas serão mescladas automaticamente em todos os livros.";
+
+    const nameField = document.createElement("div");
+    nameField.className = "form-field";
+    const nameLabel = document.createElement("label");
+    nameLabel.className = "form-label";
+    nameLabel.htmlFor = "tag-rename-input";
+    nameLabel.textContent = "Novo nome da tag *";
+    const nameInput = document.createElement("input");
+    nameInput.id = "tag-rename-input";
+    nameInput.type = "text";
+    nameInput.className = "input";
+    nameInput.maxLength = 32;
+    nameInput.required = true;
+    nameInput.value = item.name;
+    nameField.append(nameLabel, nameInput);
+
+    const colorField = document.createElement("div");
+    colorField.className = "form-field";
+    const colorLabel = document.createElement("label");
+    colorLabel.className = "form-label";
+    colorLabel.htmlFor = "tag-rename-color";
+    colorLabel.textContent = "Cor da tag";
+    const colorInput = document.createElement("input");
+    colorInput.id = "tag-rename-color";
+    colorInput.type = "color";
+    colorInput.className = "color-input";
+    colorInput.value = initialColor || item.color || "#2f5249";
+    colorField.append(colorLabel, colorInput);
+
+    const actions = document.createElement("div");
+    actions.className = "sync-action-bar";
+    const backBtn = this.#createBtn("Voltar", "btn btn--ghost", () => this.open("tags"));
+    const submitBtn = document.createElement("button");
+    submitBtn.type = "submit";
+    submitBtn.className = "btn btn--primary";
+    submitBtn.textContent = "Salvar alteração";
+    actions.append(backBtn, submitBtn);
+
+    form.append(intro, nameField, colorField, actions);
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      try {
+        const res = this.service.renameOrMergeTag(item.name, nameInput.value, colorInput.value);
+        this.onTagsUpdated?.();
+        this.modal.showToast(
+          res.merged
+            ? `Tags mescladas em "#${res.name}" (${res.affectedBooks} livro(s) atualizado(s))!`
+            : `Tag renomeada para "#${res.name}" (${res.affectedBooks} livro(s) atualizado(s)).`
+        );
+        this.open("tags");
+      } catch (err) {
+        this.modal.showToast(err.message, "error");
+      }
+    });
+
+    this.modal.openCustom({
+      title: `Renomear ou mesclar "#${item.name}"`,
+      content: form,
+    });
+  }
+
+  #openDeleteTagDialog(item) {
+    const box = document.createElement("div");
+    box.className = "form-stack";
+
+    const msg = document.createElement("p");
+    msg.textContent =
+      item.count > 0
+        ? `A tag "#${item.name}" está aplicada em ${item.count} ${
+            item.count === 1 ? "livro" : "livros"
+          }. Como deseja removê-la?`
+        : `Deseja remover a tag "#${item.name}" do catálogo?`;
+
+    const actions = document.createElement("div");
+    actions.className = "form-stack";
+    actions.style.gap = "0.5rem";
+
+    if (item.count > 0) {
+      const delAllBtn = this.#createBtn(
+        `Remover do catálogo e dos ${item.count} livro(s)`,
+        "btn btn--danger btn--full",
+        () => {
+          this.service.deleteCatalogTag(item.name, { removeFromBooks: true });
+          this.onTagsUpdated?.();
+          this.modal.showToast(`Tag "#${item.name}" removida do catálogo e dos livros.`);
+          this.open("tags");
+        }
+      );
+      const delCatBtn = this.#createBtn(
+        "Remover apenas do catálogo (manter nos livros)",
+        "btn btn--secondary btn--full",
+        () => {
+          this.service.deleteCatalogTag(item.name, { removeFromBooks: false });
+          this.onTagsUpdated?.();
+          this.modal.showToast(`Tag "#${item.name}" removida do catálogo.`);
+          this.open("tags");
+        }
+      );
+      actions.append(delAllBtn, delCatBtn);
+    } else {
+      const confirmBtn = this.#createBtn("Remover tag", "btn btn--danger btn--full", () => {
+        this.service.deleteCatalogTag(item.name, { removeFromBooks: false });
+        this.onTagsUpdated?.();
+        this.modal.showToast(`Tag "#${item.name}" removida.`);
+        this.open("tags");
+      });
+      actions.append(confirmBtn);
+    }
+
+    const cancelBtn = this.#createBtn("Cancelar", "btn btn--ghost btn--full", () =>
+      this.open("tags")
+    );
+    actions.append(cancelBtn);
+
+    box.append(msg, actions);
+    this.modal.openCustom({
+      title: `Remover tag "#${item.name}"`,
+      content: box,
+    });
   }
 
   #buildPreferencesTab(refreshTab) {

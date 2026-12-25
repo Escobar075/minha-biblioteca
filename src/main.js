@@ -758,6 +758,7 @@ class LibraryApp {
       totalFilteredCount: filteredBooks.length,
       batchSize: BOOKS_BATCH_SIZE,
       categoriesById,
+      tagColors: this.service.getTagColorMap(),
       viewMode: this.uiState.viewMode,
       hasAnyBookInLibrary: this.service.getTotalBookCount() > 0,
       activeTag: this.uiState.activeTag,
@@ -909,7 +910,7 @@ class LibraryApp {
         }
         return this.lookupService.search(query);
       },
-      onLookupManga: (query) => this.lookupService.searchMangaJikan(query),
+      onLookupManga: (query) => this.lookupService.searchManga(query),
       onStartScan: (container, callbacks) => this.scanner.start(container, callbacks),
       onStopScan: () => this.scanner.stop(),
       onSubmit: (formData) => {
@@ -951,7 +952,7 @@ class LibraryApp {
         }
         return this.lookupService.search(query);
       },
-      onLookupManga: (query) => this.lookupService.searchMangaJikan(query),
+      onLookupManga: (query) => this.lookupService.searchManga(query),
       onStartScan: (container, callbacks) => this.scanner.start(container, callbacks),
       onStopScan: () => this.scanner.stop(),
       onSubmit: (formData) => {
