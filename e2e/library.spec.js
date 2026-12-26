@@ -294,4 +294,115 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
       blockingViolations.map((v) => `${v.id} (${v.impact}): ${v.help}`).join("\n")
     ).toEqual([]);
   });
+
+  test("9. Edição em massa por coleção e tags sem limite", async ({ page }) => {
+    await page.goto("/");
+
+    for (const vol of [1, 2]) {
+      await page.click("#btn-new-book");
+      await page.fill("#field-title", `Kaiju No. 8 Vol. ${vol}`);
+      await page.fill("#field-author", "Naoya Matsumoto");
+      await page.fill("#field-seriesName", "Kaiju No. 8");
+      await page.fill("#field-seriesVolume", String(vol));
+      await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+    }
+
+    await page.click("#btn-multi-edit");
+    await expect(page.locator("#modal-title")).toHaveText("Edição em massa");
+    await page.locator('.multi-edit__mode-btn:has-text("Por coleção")').click();
+    await page.locator(".multi-edit__panel:not([hidden]) select").selectOption("Kaiju No. 8");
+    await expect(page.locator(".multi-edit__summary")).toContainText("2 livros serão atualizados.");
+
+    await page.fill('#modal-body input[name="seriesTotalVolumes"]', "14");
+    await page.fill(
+      '#modal-body input[name="addTags"]',
+      "t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, t12"
+    );
+    await page.click('button[type="submit"]:has-text("Aplicar alterações")');
+
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
+    await expect(page.locator("#books-container")).toContainText("#t12");
+  });
+
+  test("10. Catálogo de Tags: cria tag com cor e renomeia/mescla via modal", async ({ page }) => {
+    await page.goto("/");
+
+    await page.click("#btn-new-book");
+    await page.fill("#field-title", "Vagabond Vol. 1");
+    await page.fill("#field-author", "Takehiko Inoue");
+    await page.fill("#field-tags", "manga");
+    await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+
+    await openSidebarIfMobile(page);
+    await page.click("#btn-user-settings");
+    await page.locator('button[role="tab"]:has-text("Catálogo de Tags")').click();
+
+    await page.fill('#modal-body input[placeholder*="mangá"]', "favorito-vip");
+    await page.click('#modal-body button[type="submit"]:has-text("+ Adicionar")');
+    await expect(page.locator(".tag-catalog-list")).toContainText("#favorito-vip");
+
+    const mangaRow = page.locator(".tag-catalog-row", { hasText: "#manga" });
+    await mangaRow.locator('button:has-text("Renomear / Mesclar")').click();
+    await expect(page.locator("#tag-rename-input")).toBeVisible();
+    await page.fill("#tag-rename-input", "mangá");
+    await page.click('button[type="submit"]:has-text("Salvar alteração")');
+
+    await page.click("#modal-close");
+    await expect(page.locator("#books-container")).toContainText("#mangá");
+  });
+
+  test("11. Busca de mangá via Jikan API (botão Mangá MAL)", async ({ page }) => {
+    await page.route("https://api.jikan.moe/v4/manga**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          data: [
+            {
+              title: "Rurouni Kenshin",
+              authors: [{ name: "Watsuki, Nobuhiro" }],
+              volumes: 28,
+              published: { prop: { from: { year: 1994 } } },
+              images: { jpg: { large_image_url: "https://cdn.myanimelist.net/rk.jpg" } },
+              synopsis: "Samurai errante na era Meiji.",
+            },
+          ],
+        }),
+      });
+    });
+
+    await page.goto("/");
+    await page.click("#btn-new-book");
+    await page.locator('.lookup-panel input[type="search"]').fill("Rurouni Kenshin");
+    await page.locator('.lookup-panel button:has-text("Mangá (MAL)")').click();
+
+    await expect(page.locator("#field-title")).toHaveValue("Rurouni Kenshin");
+    await expect(page.locator("#field-author")).toHaveValue("Nobuhiro Watsuki");
+    await expect(page.locator("#field-seriesTotalVolumes")).toHaveValue("28");
+  });
+
+  test("12. Painel Financeiro (Mensal/Anual) e Diário de Leitura", async ({ page }) => {
+    await page.goto("/");
+
+    await page.click("#btn-new-book");
+    await page.fill("#field-title", "O Hobbit");
+    await page.fill("#field-author", "J. R. R. Tolkien");
+    await page.fill("#field-pages", "320");
+    await page.fill("#field-price", "39,90");
+    await page.fill("#field-coverPrice", "59,90");
+    await page.fill("#field-purchasedAt", "2026-12-10");
+    await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+
+    await expect(page.locator("#stats-container")).toContainText("Painel Financeiro");
+    await page.locator('#stats-container button:has-text("Anual")').click();
+    await expect(page.locator("#stats-container")).toContainText("Gastos consolidados por ano");
+
+    await page.locator('#stats-container button:has-text("+ Registrar sessão")').click();
+    await expect(page.locator("#modal-title")).toHaveText("Registrar sessão de leitura");
+    await page.fill("#field-pagesDelta", "45");
+    await page.click('button[type="submit"]:has-text("Salvar sessão")');
+
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
+    await expect(page.locator("#stats-container")).toContainText("45 págs./dia");
+  });
 });

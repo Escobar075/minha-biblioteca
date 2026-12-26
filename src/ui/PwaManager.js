@@ -1,16 +1,24 @@
 /**
- * Gerenciador de recursos PWA (Service Worker offline e botão de instalação).
+ * Gerenciador de recursos PWA (Service Worker offline, botão de instalação
+ * e aviso de nova versão disponível com atualização sob demanda).
  * Compatível com GitHub Pages (HTTPS em subpasta) e servidores locais.
  */
 export class PwaManager {
   /**
    * @param {HTMLButtonElement | null} installButton
-   * @param {{ onNotify?: (message: string) => void }} [callbacks]
+   * @param {{
+   *   onNotify?: (message: string) => void,
+   *   onUpdateAvailable?: (applyUpdate: () => void) => void
+   * }} [callbacks]
    */
   constructor(installButton, callbacks = {}) {
     this.installButton = installButton;
     this.onNotify = callbacks.onNotify || (() => {});
+    this.onUpdateAvailable = callbacks.onUpdateAvailable || null;
     this.deferredPrompt = null;
+    this.userRequestedUpdate = false;
+    this.isReloading = false;
+    this.updatePrompted = false;
   }
 
   init() {
@@ -32,10 +40,46 @@ export class PwaManager {
       return;
     }
 
-    const register = () => {
-      navigator.serviceWorker.register("./sw.js").catch(() => {
-        // Silencioso para não interromper uso caso o ambiente bloqueie SW
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!this.userRequestedUpdate || this.isReloading) {
+        return;
+      }
+      this.isReloading = true;
+      window.location.reload();
+    });
+
+    const promptForUpdate = (waitingWorker) => {
+      if (!waitingWorker || this.updatePrompted || typeof this.onUpdateAvailable !== "function") {
+        return;
+      }
+      this.updatePrompted = true;
+      this.onUpdateAvailable(() => {
+        this.userRequestedUpdate = true;
+        waitingWorker.postMessage({ type: "SKIP_WAITING" });
       });
+    };
+
+    const register = () => {
+      navigator.serviceWorker
+        .register("./sw.js")
+        .then((registration) => {
+          if (registration.waiting && navigator.serviceWorker.controller) {
+            promptForUpdate(registration.waiting);
+          }
+
+          registration.addEventListener("updatefound", () => {
+            const newWorker = registration.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener("statechange", () => {
+              if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                promptForUpdate(newWorker);
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // Silencioso para não interromper uso caso o ambiente bloqueie SW
+        });
     };
 
     if (document.readyState === "complete") {

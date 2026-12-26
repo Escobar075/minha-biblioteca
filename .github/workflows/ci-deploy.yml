@@ -77,6 +77,17 @@ jobs:
       - name: Checkout do repositório
         uses: actions/checkout@v4
 
+      - name: Versionar cache do Service Worker com hash do commit
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const sha = (process.env.GITHUB_SHA || "manual").slice(0, 7);
+            const sw = fs.readFileSync("sw.js", "utf8");
+            const next = sw.replace(/const CACHE_NAME = "[^"]+";/, `const CACHE_NAME = "minha-biblioteca-${sha}";`);
+            fs.writeFileSync("sw.js", next, "utf8");
+            console.log("SW cache versionado para: minha-biblioteca-" + sha);
+          '
+
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
 

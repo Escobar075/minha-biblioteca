@@ -282,6 +282,13 @@ class LibraryApp {
 
     this.pwaManager = new PwaManager(this.elements.btnInstallPwa, {
       onNotify: (msg) => this.modal.showToast(msg),
+      onUpdateAvailable: (applyUpdate) => {
+        this.modal.showToast("Nova versão disponível!", {
+          actionLabel: "Atualizar agora",
+          durationMs: 0,
+          onAction: applyUpdate,
+        });
+      },
     });
 
     this.categoryView = new CategoryView(document.getElementById("category-list"), {

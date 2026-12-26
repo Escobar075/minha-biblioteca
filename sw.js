@@ -3,7 +3,7 @@
  * Utiliza caminhos relativos (./) para funcionar tanto na raiz quanto em subpastas.
  */
 
-const CACHE_NAME = "minha-biblioteca-v31";
+const CACHE_NAME = "minha-biblioteca-v32";
 
 const APP_SHELL_ASSETS = [
   "./",
@@ -44,7 +44,10 @@ const APP_SHELL_ASSETS = [
   "./src/ui/CategoryView.js",
   "./src/ui/CloudSyncView.js",
   "./src/ui/DrawerManager.js",
+  "./src/ui/BookDetailsModal.js",
+  "./src/ui/BookFormModal.js",
   "./src/ui/ModalManager.js",
+  "./src/ui/MultiEditModal.js",
   "./src/ui/PublicProfileView.js",
   "./src/ui/PwaManager.js",
   "./src/ui/SeriesView.js",
@@ -64,8 +67,13 @@ self.addEventListener("install", (event) => {
     caches
       .open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL_ASSETS))
-      .then(() => self.skipWaiting())
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
