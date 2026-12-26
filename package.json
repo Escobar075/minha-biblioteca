@@ -1,7 +1,7 @@
 {
   "name": "minha-biblioteca",
-  "version": "4.2.0",
-  "description": "Sistema modular de biblioteca pessoal (v4.0) com rastreador de volumes faltantes em séries, histórico de releituras, retrospectiva anual PNG, cache offline de capas em IndexedDB, relatório imprimível em PDF, painel Admin com métricas globais/moderação/curadoria via RPC, busca ISBN em cascata (BrasilAPI + Google Books + Open Library), backup AES-256 e testes E2E Playwright.",
+  "version": "4.3.0",
+  "description": "Sistema modular de biblioteca pessoal (v4.3) com modo tabela compacto, catálogo próprio de tags com cores/mesclagem, busca ISBN/ISSN/EAN-977 e mangás (BrasilAPI + Google Books + Open Library + Jikan/AniList), edição em massa expandida, painel financeiro mensal/anual, diário de leitura, cards PNG de citações e retrospectiva, PWA com cache automático no CI e testes E2E Playwright.",
   "private": true,
   "type": "module",
   "engines": {

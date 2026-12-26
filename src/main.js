@@ -137,6 +137,7 @@ class LibraryApp {
       btnNewCategory: document.getElementById("btn-new-category"),
       btnViewGrid: document.getElementById("btn-view-grid"),
       btnViewList: document.getElementById("btn-view-list"),
+      btnViewTable: document.getElementById("btn-view-table"),
       btnCloudSync: document.getElementById("btn-cloud-sync"),
       cloudSyncDot: document.getElementById("cloud-sync-dot"),
       cloudSyncStatus: document.getElementById("cloud-sync-status"),
@@ -449,6 +450,7 @@ class LibraryApp {
 
     this.elements.btnViewGrid.addEventListener("click", () => this.#setViewMode("grid"));
     this.elements.btnViewList.addEventListener("click", () => this.#setViewMode("list"));
+    this.elements.btnViewTable?.addEventListener("click", () => this.#setViewMode("table"));
   }
 
   #bindKeyboardShortcuts() {
@@ -884,11 +886,17 @@ class LibraryApp {
   #setViewMode(mode) {
     this.uiState.viewMode = mode;
     const isGrid = mode === "grid";
+    const isList = mode === "list";
+    const isTable = mode === "table";
 
     this.elements.btnViewGrid.classList.toggle("is-active", isGrid);
     this.elements.btnViewGrid.setAttribute("aria-pressed", String(isGrid));
-    this.elements.btnViewList.classList.toggle("is-active", !isGrid);
-    this.elements.btnViewList.setAttribute("aria-pressed", String(!isGrid));
+    this.elements.btnViewList.classList.toggle("is-active", isList);
+    this.elements.btnViewList.setAttribute("aria-pressed", String(isList));
+    if (this.elements.btnViewTable) {
+      this.elements.btnViewTable.classList.toggle("is-active", isTable);
+      this.elements.btnViewTable.setAttribute("aria-pressed", String(isTable));
+    }
 
     this.#renderBooks();
   }

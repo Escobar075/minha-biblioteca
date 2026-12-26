@@ -3,7 +3,7 @@
  * Utiliza caminhos relativos (./) para funcionar tanto na raiz quanto em subpastas.
  */
 
-const CACHE_NAME = "minha-biblioteca-v32";
+const CACHE_NAME = "minha-biblioteca-v33";
 
 const APP_SHELL_ASSETS = [
   "./",

@@ -2275,3 +2275,101 @@
 .financial-bar-row strong {
   text-align: right;
 }
+
+/* ==========================================================================
+   Modo Tabela / Planilha Compacta
+   ========================================================================== */
+.books-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  background-color: var(--color-bg-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.books-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  min-width: 860px;
+}
+
+.books-table thead th {
+  text-align: left;
+  padding: var(--space-3) var(--space-3);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+  background-color: var(--color-bg-sidebar);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.books-table tbody td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text-primary);
+  vertical-align: middle;
+}
+
+.books-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.books-table tbody tr:hover {
+  background-color: var(--color-bg-subtle);
+}
+
+.books-table__row--selected {
+  background-color: var(--color-accent-warm-bg);
+}
+
+.books-table__row--overdue td:first-child {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}
+
+.books-table__title-cell {
+  min-width: 200px;
+}
+
+.books-table__title-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--color-text-primary);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.books-table__title-btn:hover {
+  color: var(--color-accent-primary);
+  text-decoration: underline;
+}
+
+.books-table__sub {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  margin-top: 2px;
+}
+
+.books-table__mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.books-table__price {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.books-table__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}

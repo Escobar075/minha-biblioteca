@@ -408,4 +408,30 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await expect(page.locator("#modal-backdrop")).toBeHidden();
     await expect(page.locator("#stats-container")).toContainText("45 págs./dia");
   });
+
+  test("13. Modo Tabela / Planilha compacta exibe colunas e abre detalhes", async ({ page }) => {
+    await page.goto("/");
+
+    await page.click("#btn-new-book");
+    await page.fill("#field-title", "Rurouni Kenshin Vol. 1");
+    await page.fill("#field-author", "Nobuhiro Watsuki");
+    await page.fill("#field-seriesName", "Rurouni Kenshin");
+    await page.fill("#field-seriesVolume", "1");
+    await page.fill("#field-isbn", "1519-4132");
+    await page.fill("#field-shelfLocation", "Estante Mangás");
+    await page.fill("#field-price", "29,90");
+    await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+
+    await page.click("#btn-view-table");
+    const table = page.locator("#books-container table.books-table");
+    await expect(table).toBeVisible();
+    await expect(table).toContainText("Rurouni Kenshin Vol. 1");
+    await expect(table).toContainText("Nobuhiro Watsuki");
+    await expect(table).toContainText("ISSN 1519-4132");
+    await expect(table).toContainText("Estante Mangás");
+    await expect(table).toContainText("29,90");
+
+    await table.locator(".books-table__title-btn", { hasText: "Rurouni Kenshin Vol. 1" }).click();
+    await expect(page.locator("#modal-title")).toHaveText("Rurouni Kenshin Vol. 1");
+  });
 });

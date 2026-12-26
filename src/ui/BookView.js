@@ -96,15 +96,36 @@ export class BookView {
       fragment.appendChild(bulkBar);
     }
 
-    const wrapper = document.createElement("div");
-    wrapper.className = viewMode === "list" ? "books-list" : "books-grid";
+    if (viewMode === "table") {
+      fragment.appendChild(
+        this.#createBooksTable({
+          books,
+          categoriesById,
+          selectionMode,
+          selectedBookIds,
+        })
+      );
+    } else {
+      const wrapper = document.createElement("div");
+      wrapper.className = viewMode === "list" ? "books-list" : "books-grid";
 
-    for (const book of books) {
-      const category = book.categoryId ? categoriesById.get(book.categoryId) : null;
-      wrapper.appendChild(this.#createBookCard(book, category, viewMode, activeTag, selectionMode, selectedBookIds.has(book.id), tagColors));
+      for (const book of books) {
+        const category = book.categoryId ? categoriesById.get(book.categoryId) : null;
+        wrapper.appendChild(
+          this.#createBookCard(
+            book,
+            category,
+            viewMode,
+            activeTag,
+            selectionMode,
+            selectedBookIds.has(book.id),
+            tagColors
+          )
+        );
+      }
+
+      fragment.appendChild(wrapper);
     }
-
-    fragment.appendChild(wrapper);
 
     if (totalFilteredCount > books.length) {
       fragment.appendChild(
@@ -117,6 +138,170 @@ export class BookView {
     }
 
     this.container.appendChild(fragment);
+  }
+
+  #createBooksTable({ books, categoriesById, selectionMode = false, selectedBookIds = new Set() }) {
+    const wrap = document.createElement("div");
+    wrap.className = "books-table-wrap";
+
+    const table = document.createElement("table");
+    table.className = "books-table";
+    table.setAttribute("aria-label", "Tabela compacta do acervo");
+
+    const thead = document.createElement("thead");
+    const headRow = document.createElement("tr");
+    const columns = [
+      ...(selectionMode ? ["Sel."] : []),
+      "Título",
+      "Série / Vol.",
+      "Autor",
+      "ISBN / ISSN",
+      "Status",
+      "Local",
+      "Valor",
+      "Ações",
+    ];
+    for (const colTitle of columns) {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = colTitle;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+
+    const tbody = document.createElement("tbody");
+    for (const book of books) {
+      const category = book.categoryId ? categoriesById.get(book.categoryId) : null;
+      const isOverdue = book.isOverdueLoan();
+      const isSelected = selectedBookIds.has(book.id);
+
+      const tr = document.createElement("tr");
+      tr.className = [
+        isSelected ? "books-table__row--selected" : "",
+        isOverdue ? "books-table__row--overdue" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+
+      if (selectionMode) {
+        const tdSel = document.createElement("td");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = isSelected;
+        cb.setAttribute("aria-label", `Selecionar ${book.title}`);
+        cb.addEventListener("change", () => {
+          if (typeof this.handlers.onToggleBookSelection === "function") {
+            this.handlers.onToggleBookSelection(book.id);
+          }
+        });
+        tdSel.appendChild(cb);
+        tr.appendChild(tdSel);
+      }
+
+      const tdTitle = document.createElement("td");
+      tdTitle.className = "books-table__title-cell";
+      const titleBtn = document.createElement("button");
+      titleBtn.type = "button";
+      titleBtn.className = "books-table__title-btn";
+      titleBtn.textContent = book.title;
+      titleBtn.addEventListener("click", () => this.handlers.onInspect(book.id));
+      tdTitle.appendChild(titleBtn);
+      if (category) {
+        const catMeta = document.createElement("div");
+        catMeta.className = "books-table__sub";
+        catMeta.textContent = category.name;
+        tdTitle.appendChild(catMeta);
+      }
+
+      const tdSeries = document.createElement("td");
+      if (book.seriesName) {
+        const seriesChip = document.createElement("button");
+        seriesChip.type = "button";
+        seriesChip.className = "series-pill";
+        seriesChip.textContent = book.getSeriesBadgeText();
+        seriesChip.title = `Ver todos os volumes de ${book.seriesName}`;
+        seriesChip.addEventListener("click", () => {
+          if (typeof this.handlers.onSelectSeries === "function") {
+            this.handlers.onSelectSeries(book.seriesName);
+          }
+        });
+        tdSeries.appendChild(seriesChip);
+      } else {
+        tdSeries.textContent = "—";
+      }
+
+      const tdAuthor = document.createElement("td");
+      tdAuthor.textContent = book.author || "—";
+
+      const tdCode = document.createElement("td");
+      tdCode.className = "books-table__mono";
+      tdCode.textContent = book.isbn ? `${getIdentifierLabel(book.isbn)} ${book.isbn}` : "—";
+
+      const tdStatus = document.createElement("td");
+      const statusBadge = document.createElement("span");
+      if (book.isWishlist) {
+        statusBadge.className = "badge badge--wishlist";
+        statusBadge.textContent = "Lista de Desejos";
+      } else {
+        statusBadge.className = `badge ${isOverdue ? "badge--overdue" : `badge--${book.status}`}`;
+        statusBadge.textContent = isOverdue
+          ? "Atrasado"
+          : READING_STATUS_LABELS[book.status] || book.status;
+      }
+      tdStatus.appendChild(statusBadge);
+
+      const tdLocal = document.createElement("td");
+      if (book.shelfLocation && !book.isWishlist) {
+        const locBtn = document.createElement("button");
+        locBtn.type = "button";
+        locBtn.className = "location-pill";
+        locBtn.textContent = book.shelfLocation;
+        locBtn.title = `Filtrar pela localização "${book.shelfLocation}"`;
+        locBtn.addEventListener("click", () => {
+          if (typeof this.handlers.onSelectLocation === "function") {
+            this.handlers.onSelectLocation(book.shelfLocation);
+          }
+        });
+        tdLocal.appendChild(locBtn);
+      } else {
+        tdLocal.textContent = "—";
+      }
+
+      const tdPrice = document.createElement("td");
+      tdPrice.className = "books-table__price";
+      tdPrice.textContent =
+        book.price !== null && book.price !== undefined ? formatCurrencyBrl(book.price) : "—";
+
+      const tdActions = document.createElement("td");
+      const actionsWrap = document.createElement("div");
+      actionsWrap.className = "books-table__actions";
+      if (book.isWishlist && typeof this.handlers.onMoveToLibrary === "function") {
+        actionsWrap.appendChild(
+          this.#createActionButton("Estante", "btn btn--primary btn--sm", () =>
+            this.handlers.onMoveToLibrary(book.id)
+          )
+        );
+      }
+      actionsWrap.append(
+        this.#createActionButton("Detalhes", "btn btn--ghost btn--sm", () =>
+          this.handlers.onInspect(book.id)
+        ),
+        this.#createActionButton("Editar", "btn btn--secondary btn--sm", () =>
+          this.handlers.onEdit(book.id)
+        ),
+        this.#createActionButton("Remover", "btn btn--ghost btn--sm", () =>
+          this.handlers.onDelete(book.id)
+        )
+      );
+      tdActions.appendChild(actionsWrap);
+
+      tr.append(tdTitle, tdSeries, tdAuthor, tdCode, tdStatus, tdLocal, tdPrice, tdActions);
+      tbody.appendChild(tr);
+    }
+
+    table.append(thead, tbody);
+    wrap.appendChild(table);
+    return wrap;
   }
 
   #createPaginationBar({ shownCount, totalCount, batchSize }) {
