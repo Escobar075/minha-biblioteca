@@ -64,6 +64,7 @@ button {
 }
 
 .main-content {
+  min-width: 0;
   padding: var(--space-8);
   max-width: 1240px;
   width: 100%;

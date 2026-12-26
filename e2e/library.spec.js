@@ -415,12 +415,13 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click("#btn-new-book");
     await page.fill("#field-title", "Rurouni Kenshin Vol. 1");
     await page.fill("#field-author", "Nobuhiro Watsuki");
+    await page.fill("#field-shelfLocation", "Estante Mangás");
     await page.fill("#field-seriesName", "Rurouni Kenshin");
     await page.fill("#field-seriesVolume", "1");
     await page.fill("#field-isbn", "1519-4132");
-    await page.fill("#field-shelfLocation", "Estante Mangás");
     await page.fill("#field-price", "29,90");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
 
     await page.click("#btn-view-table");
     const table = page.locator("#books-container table.books-table");
