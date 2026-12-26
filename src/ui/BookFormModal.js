@@ -235,7 +235,7 @@ export function openBookFormModal(modal, {
     );
     if (!match) return;
 
-    const knownTotal = match.declaredTotal ?? match.totalExpected ?? match.books?.length ?? null;
+    const knownTotal = match.declaredTotal ?? null;
     const canOverwrite =
       !seriesTotalInput.value.trim() || seriesTotalInput.dataset.autoFilled === "true";
 

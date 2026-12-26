@@ -127,7 +127,9 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.fill("#field-title", "O Messias de Duna");
     await page.fill("#field-author", "Frank Herbert");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
     await expect(page.locator("#books-container")).toContainText("O Messias de Duna");
+    await page.waitForTimeout(400);
 
     await page.reload();
     await expect(page.locator("#books-container")).toContainText("Duna");
@@ -305,6 +307,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
       await page.fill("#field-seriesName", "Kaiju No. 8");
       await page.fill("#field-seriesVolume", String(vol));
       await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+      await expect(page.locator("#modal-backdrop")).toBeHidden();
     }
 
     await page.click("#btn-multi-edit");
