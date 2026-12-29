@@ -2,6 +2,13 @@
 import fs from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
+async function openFormDetailsSection(page) {
+  const sec = page.locator('details.form-section[data-section="details"]');
+  if ((await sec.count()) > 0 && !(await sec.getAttribute("open"))) {
+    await sec.locator("summary").click();
+  }
+}
+
 async function openSidebarIfMobile(page) {
   const menuBtn = page.locator("#btn-menu-toggle");
   if (await menuBtn.isVisible()) {
@@ -59,7 +66,9 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.fill("#field-title", "Código Limpo");
     await page.fill("#field-author", "Robert C. Martin");
     await page.fill("#field-year", "2009");
+    await openFormDetailsSection(page);
     await page.fill("#field-pages", "425");
+    await openFormDetailsSection(page);
     await page.fill("#field-tags", "engenharia, clean code");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
 
@@ -146,6 +155,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click("#btn-new-book");
     await page.fill("#field-title", "Arquitetura Limpa");
     await page.fill("#field-author", "Robert C. Martin");
+    await openFormDetailsSection(page);
     await page.fill("#field-pages", "432");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
     await expect(page.locator("#books-container")).toContainText("Arquitetura Limpa");
@@ -194,6 +204,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click("#btn-new-book");
     await page.fill("#field-title", "Code Geass Vol. 2");
     await page.fill("#field-author", "Ichiro Okouchi");
+    await openFormDetailsSection(page);
     await page.fill("#field-seriesName", "Code Geass");
     await page.fill("#field-seriesVolume", "2");
     await page.fill("#field-seriesTotalVolumes", "4");
@@ -304,6 +315,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
       await page.click("#btn-new-book");
       await page.fill("#field-title", `Kaiju No. 8 Vol. ${vol}`);
       await page.fill("#field-author", "Naoya Matsumoto");
+      await openFormDetailsSection(page);
       await page.fill("#field-seriesName", "Kaiju No. 8");
       await page.fill("#field-seriesVolume", String(vol));
       await page.click('button[type="submit"]:has-text("Cadastrar livro")');
@@ -333,6 +345,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click("#btn-new-book");
     await page.fill("#field-title", "Vagabond Vol. 1");
     await page.fill("#field-author", "Takehiko Inoue");
+    await openFormDetailsSection(page);
     await page.fill("#field-tags", "manga");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
 
@@ -390,6 +403,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click("#btn-new-book");
     await page.fill("#field-title", "O Hobbit");
     await page.fill("#field-author", "J. R. R. Tolkien");
+    await openFormDetailsSection(page);
     await page.fill("#field-pages", "320");
     await page.fill("#field-price", "39,90");
     await page.fill("#field-coverPrice", "59,90");
@@ -416,7 +430,9 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.click("#btn-new-book");
     await page.fill("#field-title", "Rurouni Kenshin Vol. 1");
     await page.fill("#field-author", "Nobuhiro Watsuki");
+    await openFormDetailsSection(page);
     await page.fill("#field-shelfLocation", "Estante Mangás");
+    await openFormDetailsSection(page);
     await page.fill("#field-seriesName", "Rurouni Kenshin");
     await page.fill("#field-seriesVolume", "1");
     await page.fill("#field-isbn", "1519-4132");
@@ -438,6 +454,9 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
   });
 
   test("14. Correções de UX: sem faixas vazias, câmera oculta, limpar busca e persistência da visualização", async ({ page }) => {
+    await page.route("**/rest/v1/site_config*", async (route) => {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
+    });
     await page.goto("/");
 
     // #2 e #5: faixas vazias e estatísticas ocultas em estante vazia
@@ -465,5 +484,42 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await expect(page.locator("#books-container table.books-table")).toBeVisible();
     await page.reload();
     await expect(page.locator("#books-container table.books-table")).toBeVisible();
+  });
+
+  test("15. Lote 2 UX: filtros desabilitados visíveis, formulário colapsável, detalhes leitura e 360px sem overflow", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto("/");
+
+    // #7: filtros continuam visíveis, porém desabilitados quando não há locais
+    await expect(page.locator("#location-filter")).toBeVisible();
+    await expect(page.locator("#location-filter")).toBeDisabled();
+
+    // #13: zero rolagem horizontal da página em 360px
+    const overflowEmpty = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflowEmpty).toBeLessThanOrEqual(2);
+
+    // #11: formulário agrupa campos com "Essencial" aberto e "Detalhes" fechado por padrão
+    await page.click("#btn-new-book");
+    await expect(page.locator('details.form-section[data-section="essential"]')).toHaveAttribute("open", "");
+    await expect(page.locator('details.form-section[data-section="details"]')).not.toHaveAttribute("open", "");
+    await page.fill("#field-title", "Clean Architecture");
+    await page.fill("#field-author", "Robert C. Martin");
+    await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
+
+    // #12: detalhes abrem em modo leitura (formulários recolhidos em details-collapsible)
+    await page.locator('#books-container button:has-text("Detalhes")').first().click();
+    const collapsibles = page.locator("#modal-body details.details-collapsible");
+    expect(await collapsibles.count()).toBeGreaterThan(0);
+    await expect(collapsibles.first()).not.toHaveAttribute("open", "");
+    await page.click("#modal-close");
+
+    // #15: mapa de calor tem resumo acessível e células ocultas do leitor de tela
+    await page.click("#btn-toggle-stats");
+    const heatmap = page.locator(".reading-heatmap");
+    await expect(heatmap).toHaveAttribute("aria-label", /dias ativos/);
+    await expect(heatmap.locator(".reading-heatmap__cell").first()).toHaveAttribute("aria-hidden", "true");
   });
 });
