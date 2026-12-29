@@ -396,6 +396,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.fill("#field-purchasedAt", "2026-12-10");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
 
+    await page.click("#btn-toggle-stats");
     await expect(page.locator("#stats-container")).toContainText("Painel Financeiro");
     await page.locator('#stats-container button:has-text("Anual")').click();
     await expect(page.locator("#stats-container")).toContainText("Gastos consolidados por ano");
@@ -434,5 +435,35 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
 
     await table.locator(".books-table__title-btn", { hasText: "Rurouni Kenshin Vol. 1" }).click();
     await expect(page.locator("#modal-title")).toHaveText("Rurouni Kenshin Vol. 1");
+  });
+
+  test("14. Correções de UX: sem faixas vazias, câmera oculta, limpar busca e persistência da visualização", async ({ page }) => {
+    await page.goto("/");
+
+    // #2 e #5: faixas vazias e estatísticas ocultas em estante vazia
+    await expect(page.locator("#overdue-banner")).toBeHidden();
+    await expect(page.locator("#tag-filter-bar")).toBeHidden();
+    await expect(page.locator("#stats-panel")).toBeHidden();
+
+    // #3: abrir formulário não exibe câmera nem botão "Fechar câmera"
+    await page.click("#btn-new-book");
+    await expect(page.locator(".scanner-box")).toBeHidden();
+    await page.click("#modal-close");
+
+    // #4: carregar livros de exemplo preenche Séries e Lista de Desejos
+    await page.locator('#books-container button:has-text("Carregar livros de exemplo")').click();
+    await expect(page.locator("#books-container")).toContainText("Duna");
+
+    // #6: busca sem resultado oferece "Limpar busca e filtros" e restaura lista
+    await page.fill("#search-input", "livro-inexistente-xyz");
+    await expect(page.locator('#books-container button:has-text("Limpar busca e filtros")')).toBeVisible();
+    await page.locator('#books-container button:has-text("Limpar busca e filtros")').click();
+    await expect(page.locator("#books-container")).toContainText("Duna");
+
+    // #18: modo Tabela persiste após recarregar a página
+    await page.click("#btn-view-table");
+    await expect(page.locator("#books-container table.books-table")).toBeVisible();
+    await page.reload();
+    await expect(page.locator("#books-container table.books-table")).toBeVisible();
   });
 });

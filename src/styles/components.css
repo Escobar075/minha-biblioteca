@@ -2380,3 +2380,26 @@
   gap: var(--space-1);
   white-space: nowrap;
 }
+
+/* Correção de contraste do banner sazonal (#8) */
+.seasonal-banner {
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+.seasonal-banner__text,
+.seasonal-banner__notice {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.seasonal-banner__link {
+  color: #fef08a;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+[data-theme="dark"] .seasonal-banner {
+  background-image: linear-gradient(120deg, rgba(15, 23, 42, 0.72), rgba(15, 23, 42, 0.58));
+  border-color: rgba(255, 255, 255, 0.18);
+}

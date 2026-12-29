@@ -227,6 +227,7 @@ export const DEFAULT_SITE_CONFIG = Object.freeze({
   bannerIcon: "🎄",
   bannerText: "",
   bannerLink: "",
+  bannerExpiresAt: "",
   brandTitle: "Minha Biblioteca",
   brandSubtitle: "Acervo Pessoal",
   brandMark: "MB",
@@ -333,7 +334,9 @@ export function evaluateThemeSchedule(config, todayIso = getTodayIsoDate()) {
     competingCount: 0,
     effectiveTheme: config?.seasonalTheme || "default",
     effectiveCustomColors: config?.customColors || DEFAULT_SITE_CONFIG.customColors,
-    effectiveBannerEnabled: Boolean(config?.bannerEnabled),
+    effectiveBannerEnabled:
+      Boolean(config?.bannerEnabled) &&
+      (!config?.bannerExpiresAt || todayIso <= String(config.bannerExpiresAt).slice(0, 10)),
     effectiveBannerIcon: config?.bannerIcon || "✨",
     effectiveBannerText: config?.bannerText || "",
     effectiveBannerLink: config?.bannerLink || "",
@@ -1151,6 +1154,9 @@ export class SiteConfigService {
       bannerIcon: sanitizeText(String(clean.bannerIcon || "✨")).slice(0, 8) || "✨",
       bannerText: sanitizeText(String(clean.bannerText || "")).slice(0, 180),
       bannerLink: validLink,
+      bannerExpiresAt: /^\d{4}-\d{2}-\d{2}$/.test(String(clean.bannerExpiresAt || "").trim())
+        ? String(clean.bannerExpiresAt).trim()
+        : "",
       brandTitle:
         sanitizeText(String(clean.brandTitle || "")).slice(0, 40) ||
         DEFAULT_SITE_CONFIG.brandTitle,

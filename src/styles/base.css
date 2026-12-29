@@ -1,3 +1,8 @@
+/* Garante que o atributo HTML hidden sempre vença regras display: flex/grid */
+[hidden] {
+  display: none !important;
+}
+
 /* ==========================================================================
    Base — Reset, tipografia, shell principal, drawer responsivo e acessibilidade
    ========================================================================== */

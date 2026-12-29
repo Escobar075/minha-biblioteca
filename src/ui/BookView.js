@@ -747,37 +747,55 @@ export class BookView {
     const description = document.createElement("p");
     description.className = "empty-state__desc";
 
+    const actions = document.createElement("div");
+    actions.className = "empty-state__actions";
+
     if (isWishlistView) {
       title.textContent = "Sua lista de desejos está vazia";
       description.textContent =
         "Salve aqui os livros que você quer ler ou comprar futuramente e mova-os para a estante quando adquirir.";
+      actions.appendChild(
+        this.#createActionButton("+ Adicionar à lista de desejos", "btn btn--primary", () =>
+          this.handlers.onCreateFirst()
+        )
+      );
     } else if (hasAnyBookInLibrary) {
       title.textContent = "Nenhum livro encontrado neste filtro";
       description.textContent =
-        "Tente limpar a busca, remover a tag ativa, trocar o status ou escolher outra categoria.";
-    } else {
-      title.textContent = "Sua estante ainda está vazia";
-      description.textContent =
-        "Comece cadastrando seus livros favoritos ou carregue alguns exemplos para explorar o sistema.";
-    }
-
-    const actions = document.createElement("div");
-    actions.className = "empty-state__actions";
-
-    const addBtn = this.#createActionButton(
-      isWishlistView ? "+ Adicionar à lista de desejos" : "+ Adicionar livro",
-      "btn btn--primary",
-      () => this.handlers.onCreateFirst()
-    );
-    actions.appendChild(addBtn);
-
-    if (!hasAnyBookInLibrary) {
-      const sampleBtn = this.#createActionButton(
-        "Carregar livros de exemplo",
-        "btn btn--secondary",
-        () => this.handlers.onLoadSamples()
+        "Nenhum título corresponde à busca ou aos filtros selecionados no momento.";
+      if (typeof this.handlers.onClearFilters === "function") {
+        actions.appendChild(
+          this.#createActionButton("Limpar busca e filtros", "btn btn--primary", () =>
+            this.handlers.onClearFilters()
+          )
+        );
+      }
+      actions.appendChild(
+        this.#createActionButton("+ Adicionar livro", "btn btn--secondary", () =>
+          this.handlers.onCreateFirst()
+        )
       );
-      actions.appendChild(sampleBtn);
+    } else {
+      title.textContent = "Sua biblioteca pessoal está pronta";
+      description.textContent =
+        "Este é um app pessoal offline-first: seus livros ficam salvos apenas neste aparelho até você entrar na sua conta para sincronizar na nuvem.";
+      actions.appendChild(
+        this.#createActionButton("+ Adicionar livro", "btn btn--primary", () =>
+          this.handlers.onCreateFirst()
+        )
+      );
+      if (typeof this.handlers.onOpenAuth === "function") {
+        actions.appendChild(
+          this.#createActionButton("Entrar / Criar conta", "btn btn--secondary", () =>
+            this.handlers.onOpenAuth()
+          )
+        );
+      }
+      actions.appendChild(
+        this.#createActionButton("Carregar livros de exemplo", "btn btn--ghost", () =>
+          this.handlers.onLoadSamples()
+        )
+      );
     }
 
     container.append(title, description, actions);

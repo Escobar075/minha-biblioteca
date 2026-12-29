@@ -42,6 +42,25 @@ import { parsePublicationCode } from "./utils/validators.js";
  */
 const BOOKS_BATCH_SIZE = 24;
 const SEARCH_DEBOUNCE_MS = 150;
+const VIEW_MODE_STORAGE_KEY = "minha_biblioteca_view_mode";
+const STATS_EXPANDED_STORAGE_KEY = "minha_biblioteca_stats_expanded";
+
+function readSavedViewMode() {
+  try {
+    const saved = window.localStorage.getItem(VIEW_MODE_STORAGE_KEY);
+    return ["grid", "list", "table"].includes(saved) ? saved : "grid";
+  } catch {
+    return "grid";
+  }
+}
+
+function readSavedStatsExpanded() {
+  try {
+    return window.localStorage.getItem(STATS_EXPANDED_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
 
 class LibraryApp {
   constructor(localRepository) {
@@ -94,8 +113,8 @@ class LibraryApp {
       activeTag: "",
       search: "",
       sortBy: SORT_OPTIONS.RECENT,
-      viewMode: "grid",
-      statsExpanded: true,
+      viewMode: readSavedViewMode(),
+      statsExpanded: readSavedStatsExpanded(),
       visibleLimit: BOOKS_BATCH_SIZE,
       selectionMode: false,
       selectedBookIds: new Set(),
@@ -274,6 +293,8 @@ class LibraryApp {
       onGoalUpdated: () => this.#renderStats(),
       onTagsUpdated: () => this.#render(),
       onLoadSamples: () => this.#loadSampleBooks(),
+      onOpenAuth: () => this.authView.openAccountModal(),
+      onClearFilters: () => this.#clearAllFilters(),
       onOpenShareModal: () => void this.authView.openShareModal(),
       onOpenCloudSyncModal: () => this.cloudSyncView.openModal(),
       coverCacheService: this.coverCacheService,
@@ -366,6 +387,7 @@ class LibraryApp {
     this.settingsView.init();
     this.#bindStaticEvents();
     this.#bindKeyboardShortcuts();
+    this.#syncViewModeButtons();
     this.#render();
     this.loanReminderService.checkAndNotify(this.service.getAllBooks());
     this.#handleUrlShortcuts();
@@ -417,6 +439,11 @@ class LibraryApp {
 
     this.elements.btnToggleStats.addEventListener("click", () => {
       this.uiState.statsExpanded = !this.uiState.statsExpanded;
+      try {
+        window.localStorage.setItem(STATS_EXPANDED_STORAGE_KEY, String(this.uiState.statsExpanded));
+      } catch {
+        // Ignora erro de storage
+      }
       this.#renderStats();
     });
 
@@ -583,6 +610,16 @@ class LibraryApp {
   }
 
   #renderStats() {
+    const hasBooks = this.service.getTotalBookCount() > 0;
+    this.elements.btnToggleStats.hidden = !hasBooks;
+
+    if (!hasBooks) {
+      this.elements.statsPanel.hidden = true;
+      this.elements.btnToggleStats.textContent = "Ver estatísticas";
+      this.elements.btnToggleStats.setAttribute("aria-expanded", "false");
+      return;
+    }
+
     const isExpanded = this.uiState.statsExpanded;
     this.elements.statsPanel.hidden = !isExpanded;
     this.elements.btnToggleStats.textContent = isExpanded
@@ -883,8 +920,8 @@ class LibraryApp {
     this.#renderBooks();
   }
 
-  #setViewMode(mode) {
-    this.uiState.viewMode = mode;
+  #syncViewModeButtons() {
+    const mode = this.uiState.viewMode;
     const isGrid = mode === "grid";
     const isList = mode === "list";
     const isTable = mode === "table";
@@ -897,8 +934,32 @@ class LibraryApp {
       this.elements.btnViewTable.classList.toggle("is-active", isTable);
       this.elements.btnViewTable.setAttribute("aria-pressed", String(isTable));
     }
+  }
 
+  #setViewMode(mode) {
+    this.uiState.viewMode = ["grid", "list", "table"].includes(mode) ? mode : "grid";
+    try {
+      window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, this.uiState.viewMode);
+    } catch {
+      // Ignora erro de storage
+    }
+    this.#syncViewModeButtons();
     this.#renderBooks();
+  }
+
+  #clearAllFilters() {
+    this.uiState.activeCategoryId = VIRTUAL_CATEGORIES.ALL;
+    this.uiState.activeSmartShelfId = "";
+    this.uiState.activeSeries = "";
+    this.uiState.status = STATUS_FILTERS.ALL;
+    this.uiState.shelfLocation = "";
+    this.uiState.activeTag = "";
+    this.uiState.search = "";
+    this.elements.searchInput.value = "";
+    this.elements.statusFilter.value = STATUS_FILTERS.ALL;
+    this.elements.locationFilter.value = "";
+    this.#resetPagination();
+    this.#render();
   }
 
   #openNewBookModal({ defaultSeriesName = "", defaultSeriesVolume = "" } = {}) {
@@ -1223,9 +1284,14 @@ class LibraryApp {
       const customSamples = this.siteConfigService.getConfig().customSampleBooks;
       const added = this.service.loadSampleData(customSamples);
       this.#render();
+      const counts = this.service.getCategoryCounts();
+      const extras = [];
+      if (counts[VIRTUAL_CATEGORIES.SERIES] > 0) extras.push("Séries");
+      if (counts[VIRTUAL_CATEGORIES.WISHLIST] > 0) extras.push("Lista de Desejos");
+      const suffix = extras.length > 0 ? ` (incluindo ${extras.join(" e ")})` : "";
       this.modal.showToast(
         added > 0
-          ? `${added} livros de exemplo carregados (incluindo Séries e Lista de Desejos).`
+          ? `${added} livros de exemplo carregados${suffix}.`
           : "Os livros de exemplo já estão no seu acervo."
       );
     });

@@ -12,6 +12,24 @@
     name="description"
     content="Minha Biblioteca — Acervo pessoal com login multiusuário, sincronização granular offline-first, upload de capas, scanner ISBN, empréstimos, séries, estatísticas e estante compartilhável."
   />
+    <meta property="og:type" content="website" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:url" content="https://escobar075.github.io/minha-biblioteca/" />
+  <meta property="og:title" content="Minha Biblioteca — Acervo Pessoal" />
+  <meta
+    property="og:description"
+    content="Organize livros, mangás e HQs com busca por ISBN/ISSN, scanner de câmera, séries, painel financeiro, diário de leitura e sincronização offline-first."
+  />
+  <meta
+    property="og:image"
+    content="https://escobar075.github.io/minha-biblioteca/assets/icons/icon-512.png"
+  />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Minha Biblioteca — Acervo Pessoal" />
+  <meta
+    name="twitter:description"
+    content="Acervo pessoal offline-first para livros, mangás e HQs com scanner ISBN/ISSN, séries, estatísticas e estante compartilhável."
+  />
   <title>Minha Biblioteca — Acervo Pessoal</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./assets/icons/icon.svg" />
@@ -144,11 +162,11 @@
             type="button"
             id="btn-toggle-stats"
             class="btn btn--secondary"
-            aria-expanded="true"
+            aria-expanded="false"
             aria-controls="stats-panel"
           >
-            Ocultar estatísticas
-          </button>
+              Ver estatísticas
+            </button>
           <button
             type="button"
             id="btn-batch-scan"
@@ -168,7 +186,7 @@
 
       <div id="overdue-banner" class="overdue-banner" role="alert" hidden></div>
 
-      <section id="stats-panel" class="stats-panel" aria-label="Painel de estatísticas e meta anual">
+      <section id="stats-panel" class="stats-panel" aria-label="Painel de estatísticas e meta anual" hidden>
         <div id="stats-container"></div>
       </section>
 
