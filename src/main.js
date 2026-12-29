@@ -571,7 +571,12 @@ class LibraryApp {
         : "Todos os livros";
     }
 
-    this.elements.statusFilter.hidden = isWishlist || Boolean(activeSeries);
+    const __disableStatus = isWishlist || Boolean(activeSeries);
+    this.elements.statusFilter.hidden = false;
+    this.elements.statusFilter.disabled = Boolean(__disableStatus);
+    this.elements.statusFilter.title = __disableStatus
+      ? "Filtro de status indisponível na Lista de Desejos"
+      : "Filtrar por status de leitura";
     this.#renderLocationFilter(isWishlist || isSeriesTab);
     this.elements.catalogToolbar.hidden = isSeriesTab;
   }
@@ -823,14 +828,30 @@ class LibraryApp {
     const locations = this.service.getShelfLocations();
 
     if (hideBar || locations.length === 0) {
-      select.hidden = true;
+      const __disableLoc = Boolean(true);
+    select.hidden = false;
+    select.disabled = __disableLoc;
+    select.title = __disableLoc
+      ? "Cadastre a localização física nos livros para habilitar este filtro"
+      : "Filtrar por localização física na estante";
+    if (__disableLoc && select.options.length > 0) {
+      select.options[0].textContent = "Localização (sem locais cadastrados)";
+    }
       if (this.uiState.shelfLocation) {
         this.uiState.shelfLocation = "";
       }
       return;
     }
 
+    const __disableLoc = Boolean(false);
     select.hidden = false;
+    select.disabled = __disableLoc;
+    select.title = __disableLoc
+      ? "Cadastre a localização física nos livros para habilitar este filtro"
+      : "Filtrar por localização física na estante";
+    if (__disableLoc && select.options.length > 0) {
+      select.options[0].textContent = "Localização (sem locais cadastrados)";
+    }
     select.replaceChildren();
 
     const allOpt = document.createElement("option");
