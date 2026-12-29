@@ -293,8 +293,6 @@ class LibraryApp {
       onGoalUpdated: () => this.#renderStats(),
       onTagsUpdated: () => this.#render(),
       onLoadSamples: () => this.#loadSampleBooks(),
-      onOpenAuth: () => this.authView.openAccountModal(),
-      onClearFilters: () => this.#clearAllFilters(),
       onOpenShareModal: () => void this.authView.openShareModal(),
       onOpenCloudSyncModal: () => this.cloudSyncView.openModal(),
       coverCacheService: this.coverCacheService,
@@ -359,6 +357,8 @@ class LibraryApp {
       onShowAll: () => this.#showAllBooks(),
       onCreateFirst: () => this.#openNewBookModal(),
       onLoadSamples: () => this.#loadSampleBooks(),
+      onOpenAuth: () => this.authView.openAccountModal(),
+      onClearFilters: () => this.#clearAllFilters(),
       onToggleSelectionMode: (active) => this.#toggleSelectionMode(active),
       onToggleBookSelection: (bookId) => this.#toggleBookSelection(bookId),
       onSelectAllVisible: (ids) => this.#selectAllVisible(ids),
@@ -827,32 +827,28 @@ class LibraryApp {
     const select = this.elements.locationFilter;
     const locations = this.service.getShelfLocations();
 
-    if (hideBar || locations.length === 0) {
-      const __disableLoc = Boolean(true);
     select.hidden = false;
-    select.disabled = __disableLoc;
-    select.title = __disableLoc
-      ? "Cadastre a localização física nos livros para habilitar este filtro"
-      : "Filtrar por localização física na estante";
-    if (__disableLoc && select.options.length > 0) {
-      select.options[0].textContent = "Localização (sem locais cadastrados)";
-    }
+    select.replaceChildren();
+
+    if (hideBar || locations.length === 0) {
+      select.disabled = true;
+      select.title = hideBar
+        ? "Filtro de localização indisponível nesta visualização"
+        : "Cadastre a localização física nos livros para habilitar este filtro";
+      const emptyOpt = document.createElement("option");
+      emptyOpt.value = "";
+      emptyOpt.textContent = hideBar
+        ? "Localização (indisponível aqui)"
+        : "Localização (sem locais cadastrados)";
+      select.appendChild(emptyOpt);
       if (this.uiState.shelfLocation) {
         this.uiState.shelfLocation = "";
       }
       return;
     }
 
-    const __disableLoc = Boolean(false);
-    select.hidden = false;
-    select.disabled = __disableLoc;
-    select.title = __disableLoc
-      ? "Cadastre a localização física nos livros para habilitar este filtro"
-      : "Filtrar por localização física na estante";
-    if (__disableLoc && select.options.length > 0) {
-      select.options[0].textContent = "Localização (sem locais cadastrados)";
-    }
-    select.replaceChildren();
+    select.disabled = false;
+    select.title = "Filtrar por localização física na estante";
 
     const allOpt = document.createElement("option");
     allOpt.value = "";
