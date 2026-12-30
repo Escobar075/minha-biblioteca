@@ -25,6 +25,8 @@ export function openBookFormModal(modal, {
     onSubmit,
   }) {
     const isEditing = Boolean(book);
+    organizeBookFormSections(form);
+
     modal.open(isEditing ? "Editar livro" : "Adicionar novo livro");
 
     if (typeof onStopScan === "function") {
@@ -748,3 +750,89 @@ export function openBookFormModal(modal, {
     wrapper.append(lookupPanel, form);
     modal.bodyEl.appendChild(wrapper);
   }
+
+function organizeBookFormSections(form) {
+  if (!form) return;
+  const essentialIds = new Set(["field-title", "field-author", "field-categoryId", "field-status", "field-format"]);
+  const readingIds = new Set(["field-currentPage", "field-startedAt", "field-finishedAt", "field-notes", "field-isWishlist"]);
+
+  const makeSection = (key, titleText, openByDefault) => {
+    const details = document.createElement("details");
+    details.className = "form-section";
+    details.dataset.section = key;
+    details.open = Boolean(openByDefault);
+    const summary = document.createElement("summary");
+    summary.className = "form-section__summary";
+    summary.textContent = titleText;
+    const body = document.createElement("div");
+    body.className = "form-section__body";
+    details.append(summary, body);
+    return { details, body };
+  };
+
+  const secEssential = makeSection("essential", "Essencial", true);
+  const secDetails = makeSection("details", "Detalhes da edição e coleção", false);
+  const secReading = makeSection("reading", "Minha leitura e anotações", false);
+
+  const children = Array.from(form.children);
+  const keepTop = [];
+  const keepBottom = [];
+
+  for (const child of children) {
+    if (child.classList.contains("lookup-panel") || child.classList.contains("scanner-box")) {
+      keepTop.push(child);
+      continue;
+    }
+    if (child.classList.contains("modal__actions") || child.classList.contains("form-actions")) {
+      keepBottom.push(child);
+      continue;
+    }
+
+    const inputs = Array.from(child.querySelectorAll("input, select, textarea"));
+    const ids = inputs.map((el) => el.id).filter(Boolean);
+
+    if (
+      child.classList.contains("cover-upload-row") ||
+      ids.some((id) => essentialIds.has(id))
+    ) {
+      secEssential.body.appendChild(child);
+    } else if (
+      child.querySelector(".rating-picker") ||
+      ids.some((id) => readingIds.has(id))
+    ) {
+      secReading.body.appendChild(child);
+    } else {
+      secDetails.body.appendChild(child);
+    }
+  }
+
+  form.replaceChildren(
+    ...keepTop,
+    secEssential.details,
+    ...(secDetails.body.childElementCount > 0 ? [secDetails.details] : []),
+    ...(secReading.body.childElementCount > 0 ? [secReading.details] : []),
+    ...keepBottom
+  );
+
+  // Ao preencher via busca externa (ISBN/ISSN/Mangá), abre automaticamente Detalhes
+  const lookupPanel = form.querySelector(".lookup-panel");
+  if (lookupPanel) {
+    const observer = new MutationObserver(() => {
+      const isbnVal = form.querySelector("#field-isbn")?.value;
+      const totalVal = form.querySelector("#field-seriesTotalVolumes")?.value;
+      if (isbnVal || totalVal) {
+        secDetails.details.open = true;
+      }
+    });
+    observer.observe(lookupPanel, { childList: true, subtree: true, characterData: true });
+  }
+
+  // Em modo edição, abre Detalhes se já houver metadados preenchidos
+  const isEdit = Boolean(String(form.querySelector("#field-title")?.value || "").trim());
+  if (isEdit) {
+    const hasDetails = Array.from(secDetails.body.querySelectorAll("input, select, textarea")).some(
+      (el) => Boolean(String(el.value || "").trim())
+    );
+    if (hasDetails) secDetails.details.open = true;
+  }
+}

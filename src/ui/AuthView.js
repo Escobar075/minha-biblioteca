@@ -56,6 +56,8 @@ export class AuthView {
     } else {
       this.elements.accountName.textContent = "Modo Convidado";
       this.elements.accountSubtitle.textContent = "Entrar ou criar conta na nuvem";
+      this.elements.accountName.title = "Modo Convidado";
+      this.elements.accountSubtitle.title = "Entrar ou criar conta na nuvem (dados salvos apenas neste aparelho)";
       if (this.elements.accountAvatar) {
         this.elements.accountAvatar.textContent = "CV";
         this.elements.accountAvatar.classList.remove("is-authenticated");

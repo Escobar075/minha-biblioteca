@@ -27,6 +27,8 @@ export function openBookDetailsModal(modal, {
     onDownloadQuoteCard = null,
     onMoveToLibrary,
   }) {
+    collapseBookDetailEditors(container);
+
     modal.open(book.title);
 
     const wrapper = document.createElement("div");
@@ -531,3 +533,25 @@ export function openBookDetailsModal(modal, {
     wrapper.appendChild(actions);
     modal.bodyEl.appendChild(wrapper);
   }
+
+function collapseBookDetailEditors(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  const forms = Array.from(root.querySelectorAll("form"));
+  for (const form of forms) {
+    const submitBtn = form.querySelector('button[type="submit"]');
+    const labelText = submitBtn?.textContent?.trim() || "Editar seção";
+    const wrapper = document.createElement("details");
+    wrapper.className = "details-collapsible";
+
+    const summary = document.createElement("summary");
+    summary.className = "details-collapsible__summary";
+    summary.textContent = labelText;
+
+    const body = document.createElement("div");
+    body.className = "details-collapsible__body";
+
+    form.parentNode.insertBefore(wrapper, form);
+    body.appendChild(form);
+    wrapper.append(summary, body);
+  }
+}

@@ -14,7 +14,7 @@
   /* Cores de texto */
   --color-text-primary: #221f1c;
   --color-text-secondary: #5c554d;
-  --color-text-muted: #5e564d;
+  --color-text-muted: #524a42;
   --color-text-inverse: #ffffff;
 
   /* Cores de marca e destaque */
@@ -83,8 +83,8 @@
   --color-bg-subtle: #2b2722;
 
   --color-text-primary: #f2ece2;
-  --color-text-secondary: #bdb4a7;
-  --color-text-muted: #8f8679;
+  --color-text-secondary: #d4cdc2;
+  --color-text-muted: #b2a99b;
   --color-text-inverse: #151412;
 
   --color-accent-primary: #5ea08e;

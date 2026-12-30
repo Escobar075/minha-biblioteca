@@ -265,12 +265,23 @@ export class StatsView {
     header.append(title, rightWrap);
     section.appendChild(header);
 
+    const heatmapDays = Array.isArray(diary.heatmapDays) ? diary.heatmapDays : [];
+    const activeDays = heatmapDays.filter((d) => d.pages > 0);
+    const totalPeriodPages = activeDays.reduce((acc, d) => acc + (d.pages || 0), 0);
+
     const heatmap = document.createElement("div");
     heatmap.className = "reading-heatmap";
     heatmap.setAttribute("role", "img");
-    heatmap.setAttribute("aria-label", "Mapa de calor de leitura dos últimos 84 dias");
+    heatmap.setAttribute(
+      "aria-label",
+      `Mapa de calor dos últimos ${heatmapDays.length || 84} dias: ${activeDays.length} ${
+        activeDays.length === 1 ? "dia ativo" : "dias ativos"
+      }, ${totalPeriodPages.toLocaleString("pt-BR")} páginas lidas, sequência atual de ${
+        diary.currentStreak
+      } dias.`
+    );
 
-    for (const day of diary.heatmapDays || []) {
+    for (const day of heatmapDays) {
       const cell = document.createElement("span");
       let level = 0;
       if (day.pages >= 60) level = 4;
@@ -278,12 +289,33 @@ export class StatsView {
       else if (day.pages >= 15) level = 2;
       else if (day.pages > 0) level = 1;
       cell.className = `reading-heatmap__cell reading-heatmap__cell--l${level}`;
+      cell.setAttribute("aria-hidden", "true");
       cell.title = `${formatDatePtBr(day.date)}: ${day.pages} ${
         day.pages === 1 ? "página" : "páginas"
       }`;
       heatmap.appendChild(cell);
     }
     section.appendChild(heatmap);
+
+    if (activeDays.length > 0) {
+      const details = document.createElement("details");
+      details.className = "diary-details";
+      const summary = document.createElement("summary");
+      summary.textContent = `Ver detalhes dos ${activeDays.length} ${
+        activeDays.length === 1 ? "dia lido" : "dias lidos"
+      } no período`;
+      const list = document.createElement("ul");
+      list.className = "diary-details__list";
+      for (const day of [...activeDays].reverse()) {
+        const li = document.createElement("li");
+        li.textContent = `${formatDatePtBr(day.date)}: ${day.pages} ${
+          day.pages === 1 ? "página" : "páginas"
+        }`;
+        list.appendChild(li);
+      }
+      details.append(summary, list);
+      section.appendChild(details);
+    }
 
     if (Array.isArray(diary.activeBookEstimates) && diary.activeBookEstimates.length > 0) {
       const etaWrap = document.createElement("div");
