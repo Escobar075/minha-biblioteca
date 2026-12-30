@@ -215,6 +215,8 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.fill("#field-seriesTotalVolumes", "4");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
 
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
+
     await openSidebarIfMobile(page);
     await page.locator('#category-list button:has-text("Séries e Coleções")').click();
     await expect(page.locator("#series-container")).toContainText("3 volumes faltantes na coleção");
@@ -223,6 +225,12 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await expect(page.locator("#series-container")).toContainText("2 volumes faltantes na coleção");
 
     await page.locator('.series-volume-item:has-text("Code Geass Vol. 2")').click();
+    const rereadSection = page.locator("#modal-body details.details-collapsible", {
+      has: page.locator('textarea[placeholder*="releitura"]'),
+    });
+    if ((await rereadSection.count()) > 0 && (await rereadSection.getAttribute("open")) === null) {
+      await rereadSection.locator("summary").click();
+    }
     await page.fill('.modal textarea[placeholder*="releitura"]', "Excelente releitura!");
     await page.click('button[type="submit"]:has-text("+ Registrar releitura")');
     await expect(page.locator("#modal-body")).toContainText("Histórico de releituras (1)");
