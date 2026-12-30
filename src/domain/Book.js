@@ -1,8 +1,15 @@
-import { BOOK_FORMATS, READING_STATUS } from "./constants.js";
+import {
+  BOOK_FORMATS,
+  BOOK_FORMAT_LABELS,
+  BOX_COVER_SHORT_LABELS,
+  READING_STATUS,
+} from "./constants.js";
 import {
   generateId,
   isDateOverdue,
   isNonEmptyText,
+  normalizeBoxCoverType,
+  normalizeBoxVolumes,
   normalizeCoverUrl,
   normalizeCurrentPage,
   normalizeIsoDate,
@@ -50,6 +57,8 @@ export class Book {
     readingHistory = [],
     readingSessions = [],
     format = "",
+    boxCoverType = "",
+    boxVolumes = [],
     publisher = "",
     price = null,
     coverPrice = null,
@@ -115,6 +124,26 @@ export class Book {
     this.readingSessions = wishlistFlag ? [] : normalizeReadingSessions(readingSessions);
     const cleanFormat = sanitizeText(String(format || "")).toLowerCase();
     this.format = VALID_FORMATS.has(cleanFormat) ? cleanFormat : "";
+    this.boxCoverType =
+      this.format === BOOK_FORMATS.BOX ? normalizeBoxCoverType(boxCoverType) : "";
+    this.boxVolumes =
+      this.format === BOOK_FORMATS.BOX
+        ? normalizeBoxVolumes(boxVolumes, { isWishlist: wishlistFlag })
+        : [];
+
+    if (
+      this.format === BOOK_FORMATS.BOX &&
+      this.boxVolumes.length > 0 &&
+      !wishlistFlag &&
+      this.status !== READING_STATUS.LENT
+    ) {
+      const readVols = this.boxVolumes.filter((v) => v.read).length;
+      if (readVols === this.boxVolumes.length) {
+        this.status = READING_STATUS.READ;
+      } else if (readVols > 0) {
+        this.status = READING_STATUS.READING;
+      }
+    }
     this.publisher = sanitizeText(publisher).slice(0, 80);
     this.price = normalizePrice(price);
     this.coverPrice = normalizePrice(coverPrice);
@@ -138,8 +167,41 @@ export class Book {
     });
   }
 
+  isBox() {
+    return this.format === BOOK_FORMATS.BOX;
+  }
+
+  getFormatDisplayLabel() {
+    if (!this.format) return "";
+    if (this.format === BOOK_FORMATS.BOX && this.boxCoverType) {
+      const coverLabel = BOX_COVER_SHORT_LABELS[this.boxCoverType] || this.boxCoverType;
+      return `Box • ${coverLabel}`;
+    }
+    return BOOK_FORMAT_LABELS[this.format] || this.format;
+  }
+
+  getVolumeCount() {
+    return this.isBox() && this.boxVolumes.length > 0 ? this.boxVolumes.length : 1;
+  }
+
+  getBoxProgress() {
+    if (!this.isBox() || this.boxVolumes.length === 0) {
+      return null;
+    }
+    const totalCount = this.boxVolumes.length;
+    const readCount = this.isWishlist
+      ? 0
+      : this.boxVolumes.filter((vol) => vol.read).length;
+    const percentage = Math.min(100, Math.max(0, Math.round((readCount / totalCount) * 100)));
+    return { readCount, totalCount, percentage };
+  }
+
   getReadCount() {
     if (this.isWishlist) return 0;
+    if (this.isBox() && this.boxVolumes.length > 0) {
+      const readVols = this.boxVolumes.filter((vol) => vol.read).length;
+      return readVols + this.readingHistory.length;
+    }
     const base = this.status === READING_STATUS.READ ? 1 : 0;
     return base + this.readingHistory.length;
   }
@@ -208,11 +270,13 @@ export class Book {
       this.shelfLocation,
       this.seriesName,
       this.publisher,
+      this.getFormatDisplayLabel(),
       this.isbn,
       this.notes,
       this.loan.lentTo,
       ...this.tags,
       ...this.quotes.map((quote) => quote.text),
+      ...this.boxVolumes.map((vol) => vol.title),
       ...this.readingHistory.map((entry) => entry.notes),
     ];
 
@@ -245,6 +309,8 @@ export class Book {
       readingHistory: this.readingHistory.map((entry) => ({ ...entry })),
       readingSessions: this.readingSessions.map((entry) => ({ ...entry })),
       format: this.format,
+      boxCoverType: this.boxCoverType,
+      boxVolumes: this.boxVolumes.map((vol) => ({ ...vol })),
       publisher: this.publisher,
       price: this.price,
       coverPrice: this.coverPrice,

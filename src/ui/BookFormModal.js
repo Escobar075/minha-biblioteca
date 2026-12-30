@@ -1,4 +1,4 @@
-import { READING_STATUS } from "../domain/constants.js";
+import { READING_STATUS, BOOK_FORMATS, BOX_COVER_TYPE_LABELS } from "../domain/constants.js";
 import { resolveSeriesAgainstLibrary } from "../services/BookLookupService.js";
 import { getTodayIsoDate, parsePublicationCode } from "../utils/validators.js";
 
@@ -525,6 +525,9 @@ modal.open(isEditing ? "Editar livro" : "Adicionar novo livro");
       if (result.categoryId && !categoryField.querySelector("select").value) {
         categoryField.querySelector("select").value = result.categoryId;
       }
+    if (typeof form._syncBoxFromLookup === "function") {
+      form._syncBoxFromLookup(result);
+    }
       if (result.shelfLocation && !locationInput.value.trim()) {
         locationInput.value = result.shelfLocation;
       }
@@ -735,6 +738,15 @@ modal.open(isEditing ? "Editar livro" : "Adicionar novo livro");
             : null,
         tags: formData.get("tags"),
         format: formData.get("format") || "",
+      boxCoverType:
+        form.querySelector("#field-format")?.value === BOOK_FORMATS.BOX
+          ? form.querySelector("#field-boxCoverType")?.value || ""
+          : "",
+      boxVolumes:
+        form.querySelector("#field-format")?.value === BOOK_FORMATS.BOX &&
+        typeof form._getBoxVolumes === "function"
+          ? form._getBoxVolumes()
+          : [],
         publisher: formData.get("publisher") || "",
         price: formData.get("price"),
         coverPrice: formData.get("coverPrice"),
@@ -748,7 +760,9 @@ modal.open(isEditing ? "Editar livro" : "Adicionar novo livro");
     wrapper.append(lookupPanel, form);
     modal.bodyEl.appendChild(wrapper);
 
-  organizeBookFormSections(modal.bodyEl?.querySelector("form"));
+  const __mountedForm = modal.bodyEl?.querySelector("form");
+  setupBoxConfigControls(__mountedForm, book);
+  organizeBookFormSections(__mountedForm);
 }
 
 function organizeBookFormSections(form) {
@@ -793,6 +807,7 @@ function organizeBookFormSections(form) {
 
     if (
       child.classList.contains("cover-upload-row") ||
+      child.classList.contains("form-subsection--box") ||
       ids.some((id) => essentialIds.has(id))
     ) {
       secEssential.body.appendChild(child);
@@ -836,4 +851,206 @@ function organizeBookFormSections(form) {
     );
     if (hasDetails) secDetails.details.open = true;
   }
+}
+
+function setupBoxConfigControls(form, book) {
+  if (!form || form.querySelector("#field-boxCoverType")) return;
+  const formatSelect = form.querySelector("#field-format");
+  if (!formatSelect) return;
+
+  const wishlistCheckbox = form.querySelector("#field-isWishlist");
+  const todayIso = () => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const boxConfigSection = document.createElement("div");
+  boxConfigSection.className = "form-subsection form-subsection--box";
+  boxConfigSection.hidden = formatSelect.value !== BOOK_FORMATS.BOX;
+
+  const boxConfigTitle = document.createElement("div");
+  boxConfigTitle.className = "form-subsection__title";
+  boxConfigTitle.textContent = "Configuração do Box (capa interna e volumes)";
+
+  const boxTopRow = document.createElement("div");
+  boxTopRow.className = "form-row";
+
+  const boxCoverField = document.createElement("div");
+  boxCoverField.className = "form-field";
+  const boxCoverLabel = document.createElement("label");
+  boxCoverLabel.className = "form-label";
+  boxCoverLabel.htmlFor = "field-boxCoverType";
+  boxCoverLabel.textContent = "Capa dos livros no box";
+  const boxCoverSelect = document.createElement("select");
+  boxCoverSelect.id = "field-boxCoverType";
+  boxCoverSelect.name = "boxCoverType";
+  boxCoverSelect.className = "input";
+
+  const emptyCoverOpt = document.createElement("option");
+  emptyCoverOpt.value = "";
+  emptyCoverOpt.textContent = "Não especificada";
+  boxCoverSelect.appendChild(emptyCoverOpt);
+
+  for (const [val, lbl] of Object.entries(BOX_COVER_TYPE_LABELS)) {
+    const opt = document.createElement("option");
+    opt.value = val;
+    opt.textContent = lbl;
+    opt.selected = (book?.boxCoverType || "") === val;
+    boxCoverSelect.appendChild(opt);
+  }
+  boxCoverField.append(boxCoverLabel, boxCoverSelect);
+
+  let boxVolumesState = Array.isArray(book?.boxVolumes)
+    ? book.boxVolumes.map((v, idx) => ({
+        id: v.id || "",
+        number: v.number || idx + 1,
+        title: v.title || "",
+        read: Boolean(v.read),
+        finishedAt: v.finishedAt || null,
+      }))
+    : [];
+
+  const boxCountField = document.createElement("div");
+  boxCountField.className = "form-field";
+  const boxCountLabel = document.createElement("label");
+  boxCountLabel.className = "form-label";
+  boxCountLabel.htmlFor = "field-boxVolumeCount";
+  boxCountLabel.textContent = "Qtd. de volumes no box";
+  const boxCountInput = document.createElement("input");
+  boxCountInput.id = "field-boxVolumeCount";
+  boxCountInput.name = "boxVolumeCount";
+  boxCountInput.type = "number";
+  boxCountInput.className = "input";
+  boxCountInput.min = "1";
+  boxCountInput.max = "50";
+  boxCountInput.placeholder = "Ex.: 4";
+  boxCountInput.value = boxVolumesState.length > 0 ? String(boxVolumesState.length) : "";
+  boxCountField.append(boxCountLabel, boxCountInput);
+
+  boxTopRow.append(boxCoverField, boxCountField);
+
+  const boxVolumesHint = document.createElement("p");
+  boxVolumesHint.className = "lookup-feedback";
+  boxVolumesHint.textContent =
+    "Informe a quantidade de volumes para nomear cada livro (ex.: Crepúsculo, Lua Nova...) e marcar os que você já leu. Cada volume lido conta na meta anual.";
+
+  const boxVolumesListEl = document.createElement("div");
+  boxVolumesListEl.id = "box-volumes-editor";
+  boxVolumesListEl.className = "box-volumes-editor";
+
+  const renderBoxVolumesEditor = () => {
+    boxVolumesListEl.replaceChildren();
+    const isWish = Boolean(wishlistCheckbox?.checked);
+
+    boxVolumesState.forEach((vol, idx) => {
+      const row = document.createElement("div");
+      row.className = "box-volume-row";
+
+      const checkLabel = document.createElement("label");
+      checkLabel.className = "box-volume-row__check";
+      checkLabel.title = isWish
+        ? "Mova o box para a estante para marcar volumes lidos"
+        : `Marcar volume ${idx + 1} como lido`;
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.checked = !isWish && Boolean(vol.read);
+      cb.disabled = isWish;
+      cb.setAttribute("aria-label", `Volume ${idx + 1} lido`);
+      cb.addEventListener("change", () => {
+        vol.read = cb.checked;
+        if (cb.checked && !vol.finishedAt) {
+          vol.finishedAt = todayIso();
+        } else if (!cb.checked) {
+          vol.finishedAt = null;
+        }
+      });
+
+      const numBadge = document.createElement("span");
+      numBadge.className = "box-volume-row__num";
+      numBadge.textContent = `Vol. ${idx + 1}`;
+      checkLabel.append(cb, numBadge);
+
+      const titleVolInput = document.createElement("input");
+      titleVolInput.type = "text";
+      titleVolInput.className = "input";
+      titleVolInput.placeholder = `Título do Vol. ${idx + 1} (opcional)`;
+      titleVolInput.value = vol.title || "";
+      titleVolInput.setAttribute("aria-label", `Título do volume ${idx + 1}`);
+      titleVolInput.addEventListener("input", () => {
+        vol.title = titleVolInput.value;
+      });
+
+      row.append(checkLabel, titleVolInput);
+      boxVolumesListEl.appendChild(row);
+    });
+  };
+
+  const resizeBoxVolumes = (rawCount) => {
+    const count = Number.parseInt(String(rawCount || ""), 10);
+    if (Number.isNaN(count) || count <= 0) {
+      boxVolumesState = [];
+      renderBoxVolumesEditor();
+      return;
+    }
+    const clamped = Math.min(50, Math.max(1, count));
+    const nextList = [];
+    for (let i = 0; i < clamped; i += 1) {
+      const existing = boxVolumesState[i];
+      nextList.push(
+        existing
+          ? { ...existing, number: i + 1 }
+          : { id: "", number: i + 1, title: "", read: false, finishedAt: null }
+      );
+    }
+    boxVolumesState = nextList;
+    renderBoxVolumesEditor();
+  };
+
+  const syncBoxVisibility = () => {
+    boxConfigSection.hidden = formatSelect.value !== BOOK_FORMATS.BOX;
+    renderBoxVolumesEditor();
+  };
+
+  boxCountInput.addEventListener("input", () => resizeBoxVolumes(boxCountInput.value));
+  formatSelect.addEventListener("change", syncBoxVisibility);
+  wishlistCheckbox?.addEventListener("change", syncBoxVisibility);
+
+  form._getBoxVolumes = () => {
+    const isWish = Boolean(wishlistCheckbox?.checked);
+    return boxVolumesState.map((vol, idx) => ({
+      id: vol.id || undefined,
+      number: idx + 1,
+      title: String(vol.title || "").trim(),
+      read: isWish ? false : Boolean(vol.read),
+      finishedAt: !isWish && vol.read ? vol.finishedAt || todayIso() : null,
+    }));
+  };
+
+  form._syncBoxFromLookup = (result) => {
+    if (!result) return;
+    if (result.format && !formatSelect.value) {
+      formatSelect.value = result.format;
+    }
+    if (result.format === BOOK_FORMATS.BOX) {
+      if (result.boxCoverType && !boxCoverSelect.value) {
+        boxCoverSelect.value = result.boxCoverType;
+      }
+      if (result.boxVolumeCount && boxVolumesState.length === 0) {
+        boxCountInput.value = String(result.boxVolumeCount);
+        resizeBoxVolumes(result.boxVolumeCount);
+      }
+      syncBoxVisibility();
+    }
+  };
+
+  renderBoxVolumesEditor();
+  boxConfigSection.append(boxConfigTitle, boxTopRow, boxVolumesHint, boxVolumesListEl);
+
+  const anchor =
+    formatSelect.closest(".form-row") || formatSelect.closest(".form-field") || formatSelect;
+  anchor.insertAdjacentElement("afterend", boxConfigSection);
 }

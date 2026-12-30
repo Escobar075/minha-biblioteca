@@ -1076,6 +1076,19 @@ class LibraryApp {
           this.modal.showToast("Progresso de leitura atualizado.");
         });
       },
+      onToggleBoxVolume: (id, volumeId) => {
+        this.#runAction(() => {
+          const updated = this.service.toggleBoxVolume(id, volumeId);
+          this.#render();
+          this.#runAction(id);
+          const prog = updated.getBoxProgress();
+          this.modal.showToast(
+            prog
+              ? `Progresso do box: ${prog.readCount} de ${prog.totalCount} volumes lidos.`
+              : "Volume do box atualizado."
+          );
+        });
+      },
       onReturnLoan: (id) => {
         this.#runAction(() => {
           this.service.returnLentBook(id);

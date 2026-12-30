@@ -205,6 +205,72 @@ export function extractSeriesInfo({ title = "", subtitle = "", seriesField = "" 
  * }} params
  * @returns {{ seriesName: string, seriesVolume: number | null, seriesTotalVolumes: number | null, matchedExisting: boolean }}
  */
+
+/**
+ * Detecta se os metadados externos descrevem um Box / Coleção, o tipo de capa
+ * dos volumes internos (capa dura, brochura ou mangá) e a quantidade de volumes.
+ */
+export function extractBoxInfo({
+  title = "",
+  subtitle = "",
+  description = "",
+  formatField = "",
+} = {}) {
+  const combined = [title, subtitle, description, formatField]
+    .map((part) => sanitizeText(String(part || "")))
+    .filter(Boolean)
+    .join(" ");
+
+  if (!combined) {
+    return { isBox: false, format: "", boxCoverType: "", boxVolumeCount: null };
+  }
+
+  const normalized = combined
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  let coverType = "";
+  if (/\b(?:capa\s+dura|hardcover|hardback|cartonado)\b/i.test(normalized)) {
+    coverType = "hardcover";
+  } else if (
+    /\b(?:brochura|capa\s+comum|capa\s+normal|capa\s+mole|paperback|softcover)\b/i.test(
+      normalized
+    )
+  ) {
+    coverType = "paperback";
+  } else if (/\b(?:manga|tankobon|quadrinhos)\b/i.test(normalized)) {
+    coverType = "manga";
+  }
+
+  const hasBoxKeyword =
+    /\b(?:box|caixa|estojo|coffret|boxed\s+set|box\s+set)\b/i.test(normalized);
+  const countMatch = normalized.match(
+    /\b(\d{1,2})\s*(?:volumes?|vols?\.?|livros?|tomos?|books?)\b/i
+  );
+  let volumeCount = countMatch ? Number.parseInt(countMatch[1], 10) : null;
+  if (volumeCount !== null && (volumeCount < 2 || volumeCount > 50)) {
+    volumeCount = null;
+  }
+
+  if (volumeCount === null && hasBoxKeyword) {
+    if (/\bduologia\b/i.test(normalized)) volumeCount = 2;
+    else if (/\btrilogia\b/i.test(normalized)) volumeCount = 3;
+    else if (/\btetralogia\b/i.test(normalized)) volumeCount = 4;
+  }
+
+  const isBox =
+    hasBoxKeyword ||
+    (volumeCount !== null && /\b(?:colecao|trilogia|tetralogia|saga\s+completa)\b/i.test(normalized));
+
+  return {
+    isBox,
+    format: isBox ? "box" : coverType,
+    boxCoverType: isBox ? coverType : "",
+    boxVolumeCount: isBox ? volumeCount : null,
+  };
+}
+
 export function resolveSeriesAgainstLibrary({
   title = "",
   seriesName = "",
@@ -637,6 +703,13 @@ export class BookLookupService {
       coverUrl: realCover,
       seriesName: pickFirst((c) => c.seriesName) || "",
       seriesVolume: pickFirst((c) => c.seriesVolume),
+      format:
+        candidates.some((c) => c.format === "box")
+          ? "box"
+          : pickFirst((c) => c.format) || "",
+      boxCoverType: pickFirst((c) => c.boxCoverType) || "",
+      boxVolumeCount: pickFirst((c) => c.boxVolumeCount),
+      publisher: pickFirst((c) => c.publisher) || "",
       source: primarySource,
     };
   }
@@ -668,6 +741,12 @@ export class BookLookupService {
     const providerLabel = sanitizeText(payload.provider || "").toUpperCase();
     const source = providerLabel ? `BrasilAPI (${providerLabel})` : "BrasilAPI (CBL)";
     const seriesInfo = extractSeriesInfo({ title, subtitle });
+    const boxInfo = extractBoxInfo({
+      title,
+      subtitle,
+      description: payload.synopsis || "",
+      formatField: payload.format || "",
+    });
 
     return {
       title: fullTitle,
@@ -682,6 +761,10 @@ export class BookLookupService {
       isFallbackCover: false,
       seriesName: seriesInfo.seriesName,
       seriesVolume: seriesInfo.seriesVolume,
+      format: boxInfo.format,
+      boxCoverType: boxInfo.boxCoverType,
+      boxVolumeCount: boxInfo.boxVolumeCount,
+      publisher: sanitizeText(payload.publisher || ""),
       source,
     };
   }
@@ -772,6 +855,11 @@ export class BookLookupService {
       subtitle,
       seriesField: payload.series,
     });
+    const boxInfo = extractBoxInfo({
+      title,
+      subtitle,
+      formatField: payload.physical_format || "",
+    });
 
     return {
       title: fullTitle,
@@ -786,6 +874,10 @@ export class BookLookupService {
       isFallbackCover: false,
       seriesName: seriesInfo.seriesName,
       seriesVolume: seriesInfo.seriesVolume,
+      format: boxInfo.format,
+      boxCoverType: boxInfo.boxCoverType,
+      boxVolumeCount: boxInfo.boxVolumeCount,
+      publisher: Array.isArray(payload.publishers) ? sanitizeText(String(payload.publishers[0] || "")) : "",
       source: "Open Library",
     };
   }
@@ -808,6 +900,11 @@ export class BookLookupService {
     const title = sanitizeText(info.title);
     const subtitle = sanitizeText(info.subtitle);
     const seriesInfo = extractSeriesInfo({ title, subtitle });
+    const boxInfo = extractBoxInfo({
+      title,
+      subtitle,
+      description: info.description || "",
+    });
 
     return {
       title,
@@ -819,6 +916,10 @@ export class BookLookupService {
       isFallbackCover: !hasGoogleImage,
       seriesName: seriesInfo.seriesName,
       seriesVolume: seriesInfo.seriesVolume,
+      format: boxInfo.format,
+      boxCoverType: boxInfo.boxCoverType,
+      boxVolumeCount: boxInfo.boxVolumeCount,
+      publisher: sanitizeText(info.publisher || ""),
       source: "Google Books",
     };
   }

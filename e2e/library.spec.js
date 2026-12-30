@@ -537,4 +537,47 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await expect(heatmap).toHaveAttribute("aria-label", /dias ativos/);
     await expect(heatmap.locator(".reading-heatmap__cell").first()).toHaveAttribute("aria-hidden", "true");
   });
+
+  test("16. Box de livros: capa interna, títulos por volume, checklist nos detalhes e contagem por volume", async ({ page }) => {
+    await page.goto("/");
+
+    await page.click("#btn-new-book");
+    await page.fill("#field-title", "Box Sherlock Holmes");
+    await page.fill("#field-author", "Arthur Conan Doyle");
+    await page.selectOption("#field-format", "box");
+    await page.selectOption("#field-boxCoverType", "hardcover");
+    await page.fill("#field-boxVolumeCount", "4");
+
+    const volInputs = page.locator('#box-volumes-editor input[type="text"]');
+    await expect(volInputs).toHaveCount(4);
+    await volInputs.nth(0).fill("Um Estudo em Vermelho");
+    await volInputs.nth(1).fill("O Signo dos Quatro");
+    await volInputs.nth(2).fill("O Cão dos Baskerville");
+    await volInputs.nth(3).fill("O Vale do Medo");
+
+    const volChecks = page.locator('#box-volumes-editor input[type="checkbox"]');
+    await volChecks.nth(0).check();
+    await volChecks.nth(1).check();
+
+    await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
+
+    const cards = page.locator("#books-container");
+    await expect(cards).toContainText("Box • Capa dura");
+    await expect(cards).toContainText("2 de 4 volumes");
+
+    await page.fill("#search-input", "Baskerville");
+    await expect(cards).toContainText("Box Sherlock Holmes");
+    await page.fill("#search-input", "");
+
+    await page.locator('#books-container button:has-text("Detalhes")').first().click();
+    const detailChecks = page.locator('.box-checklist input[type="checkbox"]');
+    await expect(detailChecks).toHaveCount(4);
+    await detailChecks.nth(2).click();
+    await expect(page.locator("#modal-body")).toContainText("3 de 4 lidos");
+    await page.click("#modal-close");
+
+    await page.click("#btn-toggle-stats");
+    await expect(page.locator("#stats-container")).toContainText("3 / 12");
+  });
 });

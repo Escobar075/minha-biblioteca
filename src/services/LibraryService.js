@@ -449,6 +449,59 @@ export class LibraryService {
     return this.updateBook(bookId, changes);
   }
 
+  toggleBoxVolume(bookId, volumeIdOrNumber) {
+    const book = this.getBookById(bookId);
+    if (!book) {
+      throw new Error("Livro não encontrado.");
+    }
+    if (book.isWishlist) {
+      throw new Error("Mova o box para a estante antes de marcar volumes lidos.");
+    }
+    if (!book.isBox() || !Array.isArray(book.boxVolumes) || book.boxVolumes.length === 0) {
+      throw new Error("Este item não possui volumes de box configurados.");
+    }
+
+    const today = getTodayIsoDate();
+    let matched = false;
+    const nextVolumes = book.boxVolumes.map((vol) => {
+      const isTarget =
+        vol.id === volumeIdOrNumber || String(vol.number) === String(volumeIdOrNumber);
+      if (!isTarget) return { ...vol };
+      matched = true;
+      const nextRead = !vol.read;
+      return {
+        ...vol,
+        read: nextRead,
+        finishedAt: nextRead ? today : null,
+      };
+    });
+
+    if (!matched) {
+      throw new Error("Volume do box não encontrado.");
+    }
+
+    const readCount = nextVolumes.filter((v) => v.read).length;
+    const totalCount = nextVolumes.length;
+    const changes = { boxVolumes: nextVolumes };
+
+    if (book.status !== READING_STATUS.LENT) {
+      if (readCount === 0) {
+        changes.status = READING_STATUS.SHELF;
+        changes.finishedAt = null;
+      } else if (readCount < totalCount) {
+        changes.status = READING_STATUS.READING;
+        if (!book.startedAt) changes.startedAt = today;
+        changes.finishedAt = null;
+      } else {
+        changes.status = READING_STATUS.READ;
+        if (!book.startedAt) changes.startedAt = today;
+        if (!book.finishedAt) changes.finishedAt = today;
+      }
+    }
+
+    return this.updateBook(bookId, changes);
+  }
+
   addReadingSession(bookId, { date = getTodayIsoDate(), pagesDelta = 0 } = {}) {
     const book = this.getBookById(bookId);
     if (!book) throw new Error("Livro não encontrado.");
@@ -767,6 +820,9 @@ export class LibraryService {
       seriesName: book.seriesName,
       seriesVolume: book.seriesVolume,
       seriesTotalVolumes: book.seriesTotalVolumes,
+      format: book.format,
+      boxCoverType: book.boxCoverType,
+      boxVolumes: book.boxVolumes.map((v) => ({ ...v })),
       status: book.status,
       isWishlist: book.isWishlist,
       rating: book.rating,
@@ -1075,8 +1131,59 @@ export class LibraryService {
     const authorReadCounts = new Map();
     const yearRatedBooks = [];
 
+    let totalOwnedVolumes = 0;
+
     for (const book of ownedBooks) {
-      if (book.status === READING_STATUS.READ) {
+      const volumeCount = book.getVolumeCount();
+      totalOwnedVolumes += volumeCount;
+
+      if (book.isBox() && book.boxVolumes.length > 0) {
+        const readVols = book.boxVolumes.filter((v) => v.read);
+        totalReadAllTime += readVols.length;
+
+        if (
+          book.status === READING_STATUS.READING ||
+          (readVols.length > 0 && readVols.length < book.boxVolumes.length)
+        ) {
+          readingNow += 1;
+        }
+
+        const perVolPages = book.pages ? Math.round(book.pages / book.boxVolumes.length) : 0;
+        if (book.currentPage !== null && book.currentPage > 0) {
+          pagesRead += book.currentPage;
+        } else if (book.pages && readVols.length > 0) {
+          pagesRead +=
+            readVols.length === book.boxVolumes.length
+              ? book.pages
+              : Math.round((book.pages * readVols.length) / book.boxVolumes.length);
+        }
+
+        let boxReadInYear = 0;
+        for (const vol of readVols) {
+          const volDate = vol.finishedAt || book.finishedAt || book.updatedAt || book.createdAt || "";
+          if (volDate.startsWith(yearPrefix)) {
+            readThisYear += 1;
+            boxReadInYear += 1;
+            pagesReadThisYear += perVolPages;
+          }
+        }
+
+        if (boxReadInYear > 0) {
+          const aKey = book.author.toLowerCase();
+          const prev = authorReadCounts.get(aKey);
+          authorReadCounts.set(aKey, {
+            name: prev ? prev.name : book.author,
+            count: (prev ? prev.count : 0) + boxReadInYear,
+          });
+          if (book.rating !== null) {
+            yearRatedBooks.push({
+              title: book.title,
+              author: book.author,
+              rating: book.rating,
+            });
+          }
+        }
+      } else if (book.status === READING_STATUS.READ) {
         totalReadAllTime += 1;
         const completionDate = book.finishedAt || book.updatedAt || book.createdAt || "";
         const bookPages = book.pages || book.currentPage || 0;
@@ -1142,9 +1249,9 @@ export class LibraryService {
       }
 
       if (book.categoryId && categoryBuckets.has(book.categoryId)) {
-        categoryBuckets.get(book.categoryId).count += 1;
+        categoryBuckets.get(book.categoryId).count += volumeCount;
       } else {
-        uncategorizedCount += 1;
+        uncategorizedCount += volumeCount;
       }
     }
 
@@ -1158,7 +1265,7 @@ export class LibraryService {
       });
     }
 
-    const totalOwned = ownedBooks.length;
+    const totalOwned = totalOwnedVolumes;
     const categoryDistribution = rawDistribution
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, "pt-BR"))
       .map((item) => ({

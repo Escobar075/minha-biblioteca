@@ -206,10 +206,21 @@ export class BookView {
       titleBtn.textContent = book.title;
       titleBtn.addEventListener("click", () => this.handlers.onInspect(book.id));
       tdTitle.appendChild(titleBtn);
-      if (category) {
+      const subParts = [];
+      if (category) subParts.push(category.name);
+      const boxProgTable = typeof book.getBoxProgress === "function" ? book.getBoxProgress() : null;
+      if (typeof book.isBox === "function" && book.isBox()) {
+        const fmtLbl = book.getFormatDisplayLabel();
+        subParts.push(
+          boxProgTable
+            ? `${fmtLbl} (${boxProgTable.readCount}/${boxProgTable.totalCount} vols.)`
+            : fmtLbl
+        );
+      }
+      if (subParts.length > 0) {
         const catMeta = document.createElement("div");
         catMeta.className = "books-table__sub";
-        catMeta.textContent = category.name;
+        catMeta.textContent = subParts.join(" • ");
         tdTitle.appendChild(catMeta);
       }
 
@@ -466,7 +477,7 @@ export class BookView {
     const metaParts = [];
     if (book.year) metaParts.push(String(book.year));
     if (book.pages) metaParts.push(`${book.pages} págs.`);
-    if (book.format) metaParts.push(BOOK_FORMAT_LABELS[book.format] || book.format);
+    if (book.format) metaParts.push((typeof book.getFormatDisplayLabel === "function" ? book.getFormatDisplayLabel() : BOOK_FORMAT_LABELS[book.format]) || book.format);
     if (book.price !== null && book.price !== undefined) metaParts.push(formatCurrencyBrl(book.price));
     if (Array.isArray(book.readingHistory) && book.readingHistory.length > 0) {
       metaParts.push(
@@ -576,6 +587,41 @@ export class BookView {
   #createProgressElement(book) {
     if (book.isWishlist) {
       return null;
+    }
+
+    const boxProg = typeof book.getBoxProgress === "function" ? book.getBoxProgress() : null;
+    if (boxProg) {
+      const wrapper = document.createElement("div");
+      wrapper.className = "reading-progress";
+
+      const meta = document.createElement("div");
+      meta.className = "reading-progress__meta";
+
+      const volsText = document.createElement("span");
+      volsText.textContent = `${boxProg.readCount} de ${boxProg.totalCount} volumes`;
+
+      const pctText = document.createElement("span");
+      pctText.textContent = `${boxProg.percentage}%`;
+
+      meta.append(volsText, pctText);
+
+      const track = document.createElement("div");
+      track.className = "reading-progress__track";
+      track.setAttribute("role", "progressbar");
+      track.setAttribute("aria-label", `Progresso dos volumes de ${book.title}`);
+      track.setAttribute("aria-valuemin", "0");
+      track.setAttribute("aria-valuemax", "100");
+      track.setAttribute("aria-valuenow", String(boxProg.percentage));
+
+      const fill = document.createElement("div");
+      fill.className = `reading-progress__fill${
+        boxProg.percentage === 100 ? " reading-progress__fill--done" : ""
+      }`;
+      fill.style.width = `${boxProg.percentage}%`;
+
+      track.appendChild(fill);
+      wrapper.append(meta, track);
+      return wrapper;
     }
 
     const progress = book.getReadingProgress();

@@ -687,3 +687,65 @@ export function normalizeSmartShelves(shelves) {
   }
   return normalized;
 }
+
+export function normalizeBoxCoverType(value) {
+  const clean = sanitizeText(String(value ?? ""))
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (!clean) return "";
+  if (clean === "hardcover" || clean.includes("capa dura") || clean.includes("hardback")) {
+    return "hardcover";
+  }
+  if (
+    clean === "paperback" ||
+    clean.includes("brochura") ||
+    clean.includes("capa comum") ||
+    clean.includes("capa normal") ||
+    clean.includes("capa mole")
+  ) {
+    return "paperback";
+  }
+  if (clean === "manga" || clean.includes("hq") || clean.includes("quadrinho")) {
+    return "manga";
+  }
+  return "";
+}
+
+export function normalizeBoxVolumes(rawVolumes, { isWishlist = false } = {}) {
+  if (!Array.isArray(rawVolumes)) {
+    return [];
+  }
+  const normalized = [];
+  for (let i = 0; i < Math.min(rawVolumes.length, 100); i += 1) {
+    const item = rawVolumes[i];
+    if (typeof item === "string") {
+      normalized.push({
+        id: generateId("bvol"),
+        number: i + 1,
+        title: sanitizeText(item).slice(0, 120),
+        read: false,
+        finishedAt: null,
+      });
+      continue;
+    }
+    if (!item || typeof item !== "object") continue;
+    const read = isWishlist ? false : Boolean(item.read);
+    let finishedAt = null;
+    if (read && item.finishedAt) {
+      try {
+        finishedAt = normalizeIsoDate(item.finishedAt, "data de conclusão do volume");
+      } catch {
+        finishedAt = null;
+      }
+    }
+    normalized.push({
+      id: sanitizeText(String(item.id || "")) || generateId("bvol"),
+      number: normalized.length + 1,
+      title: sanitizeText(String(item.title || "")).slice(0, 120),
+      read,
+      finishedAt,
+    });
+  }
+  return normalized;
+}

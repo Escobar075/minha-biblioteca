@@ -19,7 +19,8 @@ export function openBookDetailsModal(modal, {
     category,
     onEdit,
     onUpdateProgress,
-    onReturnLoan,
+    onToggleBoxVolume = null,
+  onReturnLoan,
     onAddReread,
     onDeleteReread,
     onAddQuote,
@@ -229,7 +230,7 @@ modal.open(book.title);
       ],
       ["Ano", book.year ? String(book.year) : "Não informado"],
       ["Páginas", book.pages ? `${book.pages} páginas` : "Não informado"],
-      ["Formato", book.format ? BOOK_FORMAT_LABELS[book.format] || book.format : "Não informado"],
+      ["Formato", book.format ? (typeof book.getFormatDisplayLabel === "function" ? book.getFormatDisplayLabel() : BOOK_FORMAT_LABELS[book.format]) || book.format : "Não informado"],
       ["Editora", book.publisher || "Não informada"],
       [
         "Valor",
@@ -531,6 +532,7 @@ modal.open(book.title);
     wrapper.appendChild(actions);
     modal.bodyEl.appendChild(wrapper);
 
+  renderBoxChecklistPanel(modal.bodyEl, book, onToggleBoxVolume);
   collapseBookDetailEditors(modal.bodyEl);
 }
 
@@ -553,5 +555,89 @@ function collapseBookDetailEditors(root) {
     form.parentNode.insertBefore(wrapper, form);
     body.appendChild(form);
     wrapper.append(summary, body);
+  }
+}
+
+function renderBoxChecklistPanel(root, book, onToggleBoxVolume) {
+  if (!root || !book || typeof book.getBoxProgress !== "function") return;
+  const boxProgress = book.getBoxProgress();
+  if (!boxProgress) return;
+
+  const formatIsoPtBr = (iso) => {
+    const parts = String(iso || "").slice(0, 10).split("-");
+    return parts.length === 3 ? `${parts[2]}/${parts[1]}/${parts[0]}` : String(iso || "");
+  };
+
+  const boxPanel = document.createElement("div");
+  boxPanel.className = "form-subsection box-checklist-panel";
+
+  const bHead = document.createElement("div");
+  bHead.className = "reading-progress__meta";
+  const bLabel = document.createElement("strong");
+  bLabel.textContent = book.isWishlist
+    ? `Volumes do box (${boxProgress.totalCount})`
+    : `Volumes do box (${boxProgress.readCount} de ${boxProgress.totalCount} lidos • ${boxProgress.percentage}%)`;
+  const bBadge = document.createElement("span");
+  bBadge.className = "book-card__meta";
+  bBadge.textContent = book.getFormatDisplayLabel();
+  bHead.append(bLabel, bBadge);
+  boxPanel.appendChild(bHead);
+
+  if (!book.isWishlist) {
+    const bTrack = document.createElement("div");
+    bTrack.className = "reading-progress__track";
+    const bFill = document.createElement("div");
+    bFill.className = `reading-progress__fill${
+      boxProgress.percentage === 100 ? " reading-progress__fill--done" : ""
+    }`;
+    bFill.style.width = `${boxProgress.percentage}%`;
+    bTrack.appendChild(bFill);
+    boxPanel.appendChild(bTrack);
+  }
+
+  const list = document.createElement("div");
+  list.className = "box-checklist";
+
+  for (const vol of book.boxVolumes) {
+    const row = document.createElement("label");
+    row.className = `box-checklist__item${vol.read && !book.isWishlist ? " is-read" : ""}`;
+
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !book.isWishlist && Boolean(vol.read);
+    cb.disabled = book.isWishlist || typeof onToggleBoxVolume !== "function";
+    cb.addEventListener("change", () => {
+      if (typeof onToggleBoxVolume === "function") {
+        onToggleBoxVolume(book.id, vol.id);
+      }
+    });
+
+    const textWrap = document.createElement("span");
+    textWrap.className = "box-checklist__text";
+    const volName = document.createElement("strong");
+    volName.textContent = vol.title
+      ? `Vol. ${vol.number} — ${vol.title}`
+      : `Volume ${vol.number}`;
+    textWrap.appendChild(volName);
+
+    if (vol.read && vol.finishedAt && !book.isWishlist) {
+      const dateTag = document.createElement("span");
+      dateTag.className = "book-card__meta";
+      dateTag.textContent = ` • Lido em ${formatIsoPtBr(vol.finishedAt)}`;
+      textWrap.appendChild(dateTag);
+    }
+
+    row.append(cb, textWrap);
+    list.appendChild(row);
+  }
+
+  boxPanel.appendChild(list);
+
+  const wrapper = root.firstElementChild || root;
+  const hero = wrapper.querySelector(".book-details__hero, .details-hero");
+  if (hero) {
+    hero.insertAdjacentElement("afterend", boxPanel);
+  } else {
+    wrapper.prepend(boxPanel);
   }
 }

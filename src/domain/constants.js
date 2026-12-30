@@ -64,6 +64,24 @@ export const BOOK_FORMAT_LABELS = Object.freeze({
   [BOOK_FORMATS.AUDIOBOOK]: "Audiolivro",
 });
 
+export const BOX_COVER_TYPES = Object.freeze({
+  PAPERBACK: "paperback",
+  HARDCOVER: "hardcover",
+  MANGA: "manga",
+});
+
+export const BOX_COVER_TYPE_LABELS = Object.freeze({
+  [BOX_COVER_TYPES.PAPERBACK]: "Brochura (capa comum)",
+  [BOX_COVER_TYPES.HARDCOVER]: "Capa dura",
+  [BOX_COVER_TYPES.MANGA]: "Mangá / HQ",
+});
+
+export const BOX_COVER_SHORT_LABELS = Object.freeze({
+  [BOX_COVER_TYPES.PAPERBACK]: "Brochura",
+  [BOX_COVER_TYPES.HARDCOVER]: "Capa dura",
+  [BOX_COVER_TYPES.MANGA]: "Mangá / HQ",
+});
+
 export const SORT_OPTIONS = Object.freeze({
   RECENT: "recent",
   RATING_DESC: "rating-desc",

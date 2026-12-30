@@ -22,6 +22,8 @@ const EXPORT_COLUMNS = Object.freeze([
   "volume_serie",
   "total_volumes_serie",
   "formato",
+  "capa_box",
+  "volumes_box",
   "editora",
   "valor",
   "data_compra",
@@ -109,7 +111,17 @@ export function serializeBooksToCsv(books, categoriesById) {
       book.seriesName || "",
       book.seriesVolume ?? "",
       book.seriesTotalVolumes ?? "",
-      book.format ? BOOK_FORMAT_LABELS[book.format] || book.format : "",
+      typeof book.getFormatDisplayLabel === "function"
+        ? book.getFormatDisplayLabel()
+        : book.format
+          ? BOOK_FORMAT_LABELS[book.format] || book.format
+          : "",
+      book.boxCoverType || "",
+      Array.isArray(book.boxVolumes) && book.boxVolumes.length > 0
+        ? book.boxVolumes
+            .map((v, idx) => `[${v.read ? "x" : " "}] ${v.number || idx + 1}${v.title ? `: ${v.title}` : ""}`)
+            .join(" | ")
+        : "",
       book.publisher || "",
       book.price !== null && book.price !== undefined ? String(book.price).replace(".", ",") : "",
       book.purchasedAt || "",
@@ -309,7 +321,52 @@ function normalizeFormatValue(raw) {
     .trim()
     .toLowerCase();
   if (!clean) return "";
+  if (clean.startsWith("box")) return BOOK_FORMATS.BOX;
   return FORMAT_ALIASES[clean] || "";
+}
+
+function normalizeBoxCoverCsvValue(rawCover, rawFormat) {
+  const probe = `${rawCover || ""} ${rawFormat || ""}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase();
+  if (!probe) return "";
+  if (probe.includes("hardcover") || probe.includes("capa dura")) return "hardcover";
+  if (
+    probe.includes("paperback") ||
+    probe.includes("brochura") ||
+    probe.includes("capa comum") ||
+    probe.includes("capa normal")
+  ) {
+    return "paperback";
+  }
+  if (probe.includes("manga") || probe.includes("hq")) return "manga";
+  return "";
+}
+
+function parseBoxVolumesCsv(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return [];
+  return text
+    .split("|")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((entry, idx) => {
+      const m = entry.match(/^\[(x|X|\s)?\]\s*(?:\d+\s*(?::|-|—)?\s*)?(.*)$/);
+      if (m) {
+        return {
+          number: idx + 1,
+          read: Boolean(m[1] && m[1].toLowerCase() === "x"),
+          title: (m[2] || "").trim(),
+        };
+      }
+      return {
+        number: idx + 1,
+        read: false,
+        title: entry,
+      };
+    });
 }
 
 function mapRowToBookRecord(map) {
@@ -383,6 +440,11 @@ function mapRowToBookRecord(map) {
     seriesTotalVolumes:
       pickField(map, ["total_volumes_serie", "series_total_volumes", "total_volumes"]) || null,
     format: normalizeFormatValue(pickField(map, ["formato", "format", "binding", "acabamento"])),
+    boxCoverType: normalizeBoxCoverCsvValue(
+      pickField(map, ["capa_box", "box_cover_type"]),
+      pickField(map, ["formato", "format", "binding", "acabamento"])
+    ),
+    boxVolumes: parseBoxVolumesCsv(pickField(map, ["volumes_box", "box_volumes"])),
     publisher: pickField(map, ["editora", "publisher"]),
     price: pickField(map, ["valor", "preco", "price", "valor_pago"]) || null,
     purchasedAt: parseFlexibleDate(pickField(map, ["data_compra", "purchased_at"])),
