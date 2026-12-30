@@ -1080,7 +1080,7 @@ class LibraryApp {
         this.#runAction(() => {
           const updated = this.service.toggleBoxVolume(id, volumeId);
           this.#render();
-          this.#runAction(id);
+          this.#openBookDetails(id);
           const prog = updated.getBoxProgress();
           this.modal.showToast(
             prog
