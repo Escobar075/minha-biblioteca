@@ -25,9 +25,7 @@ export function openBookFormModal(modal, {
     onSubmit,
   }) {
     const isEditing = Boolean(book);
-    organizeBookFormSections(form);
-
-    modal.open(isEditing ? "Editar livro" : "Adicionar novo livro");
+modal.open(isEditing ? "Editar livro" : "Adicionar novo livro");
 
     if (typeof onStopScan === "function") {
       modal.onCloseCleanup = () => onStopScan();
@@ -749,7 +747,9 @@ export function openBookFormModal(modal, {
 
     wrapper.append(lookupPanel, form);
     modal.bodyEl.appendChild(wrapper);
-  }
+
+  organizeBookFormSections(modal.bodyEl?.querySelector("form"));
+}
 
 function organizeBookFormSections(form) {
   if (!form) return;
@@ -820,7 +820,8 @@ function organizeBookFormSections(form) {
     const observer = new MutationObserver(() => {
       const isbnVal = form.querySelector("#field-isbn")?.value;
       const totalVal = form.querySelector("#field-seriesTotalVolumes")?.value;
-      if (isbnVal || totalVal) {
+      const seriesVal = form.querySelector("#field-seriesName")?.value;
+      if (isbnVal || totalVal || seriesVal) {
         secDetails.details.open = true;
       }
     });

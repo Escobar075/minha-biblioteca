@@ -27,9 +27,7 @@ export function openBookDetailsModal(modal, {
     onDownloadQuoteCard = null,
     onMoveToLibrary,
   }) {
-    collapseBookDetailEditors(container);
-
-    modal.open(book.title);
+modal.open(book.title);
 
     const wrapper = document.createElement("div");
     wrapper.className = "form-stack";
@@ -532,7 +530,9 @@ export function openBookDetailsModal(modal, {
     actions.append(closeBtn, editBtn);
     wrapper.appendChild(actions);
     modal.bodyEl.appendChild(wrapper);
-  }
+
+  collapseBookDetailEditors(modal.bodyEl);
+}
 
 function collapseBookDetailEditors(root) {
   if (!root || typeof root.querySelectorAll !== "function") return;
