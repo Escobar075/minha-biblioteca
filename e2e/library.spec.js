@@ -3,9 +3,11 @@ import fs from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 async function openFormDetailsSection(page) {
-  const sec = page.locator('details.form-section[data-section="details"]');
-  if ((await sec.count()) > 0 && !(await sec.getAttribute("open"))) {
-    await sec.locator("summary").click();
+  for (const key of ["details", "reading"]) {
+    const sec = page.locator(`details.form-section[data-section="${key}"]`);
+    if ((await sec.count()) > 0 && (await sec.getAttribute("open")) === null) {
+      await sec.locator("summary").click();
+    }
   }
 }
 
@@ -65,6 +67,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
 
     await page.fill("#field-title", "Código Limpo");
     await page.fill("#field-author", "Robert C. Martin");
+    await openFormDetailsSection(page);
     await page.fill("#field-year", "2009");
     await openFormDetailsSection(page);
     await page.fill("#field-pages", "425");
@@ -124,7 +127,9 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.fill("#field-title", "Duna");
     await page.fill("#field-author", "Frank Herbert");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
+    await expect(page.locator("#modal-backdrop")).toBeHidden();
     await expect(page.locator("#books-container")).toContainText("Duna");
+    await page.waitForTimeout(400);
 
     await context.setOffline(true);
 
@@ -405,6 +410,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.fill("#field-author", "J. R. R. Tolkien");
     await openFormDetailsSection(page);
     await page.fill("#field-pages", "320");
+    await openFormDetailsSection(page);
     await page.fill("#field-price", "39,90");
     await page.fill("#field-coverPrice", "59,90");
     await page.fill("#field-purchasedAt", "2026-12-10");
@@ -436,6 +442,7 @@ test.describe("Minha Biblioteca — Fluxos E2E Principais", () => {
     await page.fill("#field-seriesName", "Rurouni Kenshin");
     await page.fill("#field-seriesVolume", "1");
     await page.fill("#field-isbn", "1519-4132");
+    await openFormDetailsSection(page);
     await page.fill("#field-price", "29,90");
     await page.click('button[type="submit"]:has-text("Cadastrar livro")');
     await expect(page.locator("#modal-backdrop")).toBeHidden();
